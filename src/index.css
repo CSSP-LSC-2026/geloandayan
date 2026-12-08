@@ -432,6 +432,257 @@
       0 10px 22px #6e4a421c;
   }
 
+  .story-kind-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 100%;
+    border: 1px solid #dce4d6;
+    border-radius: 999px;
+    background: #eef3e8;
+    color: #49604b;
+    padding: 6px 10px;
+    font-size: 10px;
+    line-height: 1.4;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+  }
+  .story-kind-badge[data-kind='date'] {
+    border-color: #efced4;
+    background: #fff0f2;
+    color: #963b54;
+  }
+  .story-kind-badge[data-kind='official'] {
+    border-color: #e7c9d8;
+    background: #fbeaf2;
+    color: #8b4164;
+  }
+  .story-kind-badge[data-kind='wedding'] {
+    border-color: #ded3ec;
+    background: #f2ecf9;
+    color: #71538e;
+  }
+  .story-kind-badge[data-kind='anniversary'] {
+    border-color: #e5d4ac;
+    background: #fcf3dc;
+    color: #7d602d;
+  }
+  .story-kind-badge[data-kind='celebration'] {
+    border-color: #cddfe3;
+    background: #edf5f5;
+    color: #426a75;
+  }
+  .story-date-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px 16px;
+    margin-top: 24px;
+    padding: 14px 18px;
+    border: 1px dashed #dfc9bb;
+    border-radius: 16px;
+    background: #fffcf7;
+  }
+  .story-date-bar .field {
+    width: auto;
+    max-width: 100%;
+    flex: 0 1 180px;
+    min-width: 0;
+  }
+  .story-reader {
+    min-width: 0;
+    background: #fffdf8;
+    transform-origin: left center;
+  }
+  .story-reader-header {
+    padding: clamp(22px, 3vw, 32px);
+    padding-bottom: 22px;
+  }
+  .story-reader-header > .eyebrow {
+    padding-right: 25px;
+  }
+  .story-reader-ribbon {
+    position: absolute;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    top: -2px;
+    right: 22px;
+    width: 29px;
+    height: 62px;
+    padding-top: 14px;
+    clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 85%, 0 100%);
+    background: #c86d83;
+    color: #fff6f6;
+    pointer-events: none;
+    transform-origin: top center;
+  }
+  .story-reader-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-inline: clamp(22px, 3vw, 32px);
+    padding-block: 12px;
+    border-block: 1px dashed #e7d7cb;
+    color: #776b73;
+    font-size: 10px;
+    font-weight: 600;
+  }
+  .reader-type-toggle {
+    display: inline-flex;
+    justify-content: center;
+    align-items: center;
+    gap: 6px;
+    min-height: 36px;
+    padding: 6px 11px;
+    border: 1px solid #e8d8cd;
+    border-radius: 999px;
+    background: #fffaf4;
+    color: #795263;
+    font-size: 10px;
+    font-weight: 700;
+  }
+  .reader-type-toggle[aria-pressed='true'] {
+    background: #fbeaf0;
+    border-color: #dcb2c0;
+  }
+  .story-reader-content {
+    min-width: 0;
+    padding: 28px clamp(22px, 3vw, 32px) 30px;
+    font-family: var(--font-note);
+    font-size: 21px;
+    line-height: 1.75;
+    color: #594b53;
+    overflow-wrap: anywhere;
+    background-image: repeating-linear-gradient(
+      transparent 0,
+      transparent 35px,
+      #eedee145 35px,
+      #eedee145 36px
+    );
+  }
+  .story-reader-content[data-large-text='true'] {
+    font-size: 25px;
+  }
+  .story-reader-content p + p {
+    margin-top: 1em;
+  }
+  .reader-end-heart {
+    margin: 28px auto 0;
+    color: #b56d82;
+  }
+  .story-reader-footer {
+    border-top: 1px solid #eddfd3;
+    background: #fcf5ed;
+    padding: 20px clamp(18px, 3vw, 28px);
+    border-radius: 0 0 19px 19px;
+  }
+  .reader-saved {
+    display: flex;
+    align-items: flex-start;
+    gap: 7px;
+    margin-bottom: 16px;
+    font-size: 11px;
+    line-height: 1.7;
+    font-weight: 600;
+    color: #46654e;
+  }
+  .reader-saved svg {
+    flex: none;
+    margin-top: 3px;
+  }
+  .reader-pagination {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    gap: 8px;
+    margin-top: 18px;
+    padding-top: 14px;
+    border-top: 1px dashed #e0ccbc;
+  }
+  .reader-pagination > span {
+    font-family: var(--font-note);
+    font-size: 14px;
+    color: #806570;
+  }
+  .reader-pagination button {
+    display: flex;
+    justify-content: flex-start;
+    align-items: center;
+    gap: 5px;
+    min-height: 42px;
+    min-width: 0;
+    font-size: 10px;
+    line-height: 1.5;
+    font-weight: 700;
+    color: #98405a;
+  }
+  .reader-pagination button:last-child {
+    justify-content: flex-end;
+  }
+  .reader-pagination button svg {
+    flex: none;
+  }
+  .reader-pagination button:disabled {
+    cursor: default;
+    opacity: 0.4;
+  }
+  .story-card::after {
+    content: '';
+    position: absolute;
+    top: -1px;
+    right: -1px;
+    width: 25px;
+    height: 25px;
+    border-radius: 0 17px 0 5px;
+    background: linear-gradient(225deg, #f7e7e1 49%, #e9d3c3 50%, transparent 54%);
+    pointer-events: none;
+    transform-origin: top right;
+    transition: scale 0.25s;
+  }
+  .story-card-read {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 18px;
+    padding-top: 12px;
+    border-top: 1px dashed #e7d8cc;
+    color: #9c4860;
+    font-size: 10px;
+    line-height: 1.5;
+    font-weight: 700;
+  }
+  .story-card-read > svg:last-child {
+    margin-left: auto;
+  }
+  .surprise-memory {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    width: 100%;
+    min-height: 42px;
+    margin-top: 12px;
+    border: 1px dashed #9db19b;
+    border-radius: 12px;
+    padding: 9px;
+    background: #ffffff75;
+    color: #416248;
+    font-size: 11px;
+    font-weight: 700;
+  }
+  .surprise-memory:disabled {
+    cursor: default;
+    opacity: 0.5;
+  }
+  .delight-sample {
+    min-width: 32px;
+    padding-inline: 8px;
+  }
+
   /* Normal-flow text and separate photo columns prevent overlap at every width. */
   .home-cover {
     display: grid;
@@ -517,6 +768,7 @@
     padding: 18px 8px 32px;
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: 82px auto;
     align-items: start;
     gap: clamp(18px, 3vw, 28px);
   }
@@ -545,13 +797,12 @@
   }
   .cover-photo-front {
     grid-column: 1;
-    grid-row: 1;
-    margin-top: 92px;
+    grid-row: 2;
     rotate: -5deg;
   }
   .cover-photo-back {
     grid-column: 2;
-    grid-row: 1;
+    grid-row: 1 / 3;
     margin-top: 10px;
     rotate: 5deg;
   }
@@ -576,22 +827,99 @@
     fill: #f8e4df;
     filter: drop-shadow(1px 2px 0 #b5948050);
   }
+  /* A dedicated grid row reserves space for the seal. The label stays inside
+     the circle instead of wrapping over the photo on a narrow phone. */
   .love-stamp {
-    position: absolute;
+    grid-column: 1;
+    grid-row: 1;
+    justify-self: center;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    left: 16px;
-    top: 0;
-    width: 70px;
-    height: 70px;
+    gap: 5px;
+    width: 78px;
+    height: 78px;
+    max-width: 100%;
+    padding: 8px;
     border: 1.5px dashed #c6a574;
     border-radius: 50%;
     background: #fff5d8;
-    color: #88612f;
-    rotate: -10deg;
+    color: #795522;
+    rotate: -8deg;
     box-shadow: 0 0 0 4px #fff5d8;
+    transition:
+      rotate 0.25s,
+      scale 0.25s,
+      box-shadow 0.25s;
+  }
+  .love-stamp svg {
+    flex: none;
+  }
+  .love-stamp-label {
+    display: block;
+    font-size: 20px;
+    line-height: 1;
+    white-space: nowrap;
+  }
+  .cover-photo-button {
+    color: inherit;
+    text-align: center;
+    transition:
+      rotate 0.3s,
+      scale 0.3s,
+      box-shadow 0.3s;
+  }
+  .cover-photo-hint {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 4px;
+    margin-top: 6px;
+    font-size: 8px;
+    font-weight: 700;
+    color: #966071;
+  }
+  .cover-letter {
+    position: relative;
+    width: 100%;
+    max-width: 390px;
+    border: 1px solid #e9c7c8;
+    border-radius: 5px 16px 16px 5px;
+    padding: 14px 17px;
+    background: linear-gradient(135deg, #fff9f3, #fff4f3);
+    box-shadow: 3px 4px 0 #ead7cc70;
+    transform-origin: top center;
+  }
+  .cover-letter[hidden] {
+    display: none;
+  }
+  .cover-letter-fold {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    width: 25px;
+    height: 25px;
+    border-radius: 0 0 14px;
+    background: linear-gradient(135deg, transparent 49%, #f2d9d9 50%);
+    pointer-events: none;
+  }
+  .cover-letter-message {
+    margin-top: 6px;
+    font-size: 22px;
+    line-height: 1.5;
+    color: #735561;
+  }
+  .cover-volume {
+    display: inline-block;
+  }
+  .cover-photo-button:focus-visible {
+    outline-offset: 6px;
+  }
+  .cover-flower,
+  .cover-twinkle,
+  .cover-arrow {
+    pointer-events: none;
   }
   .cover-arrow {
     position: absolute;
@@ -640,20 +968,19 @@
     .cover-photo {
       padding: 6px 6px 9px;
     }
-    .cover-photo-front {
-      margin-top: 88px;
-    }
     .cover-caption {
       font-size: 18px;
     }
     .love-stamp {
-      width: 60px;
-      height: 60px;
-      left: 12px;
+      width: 72px;
+      height: 72px;
     }
     .love-stamp svg {
       width: 20px;
       height: 20px;
+    }
+    .love-stamp-label {
+      font-size: 18px;
     }
     .cover-footer {
       font-size: 7px;
@@ -970,6 +1297,103 @@
     }
     :root[data-playful-motion='on'] .nav-link:not(.nav-add):hover > svg {
       animation: sticker-wiggle 0.4s ease-out;
+    }
+  }
+  /* New, gesture-led paper details; every animation shares the same pause
+     and reduced-motion controls, and none creates a save-success signal. */
+  :root[data-playful-motion='on'] .story-reader {
+    animation: chapter-open 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  :root[data-playful-motion='on'] .story-reader-ribbon {
+    animation: ribbon-sway 6s ease-in-out 0.6s infinite;
+  }
+  :root[data-playful-motion='on'] .story-calendar-day[aria-pressed='true'] {
+    animation: date-stamp 0.35s ease-out;
+  }
+  :root[data-playful-motion='on'] .cover-letter:not([hidden]) {
+    animation: letter-unfold 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  :root[data-playful-motion='on'] .cover-letter-message > span {
+    display: block;
+    animation: paper-arrival 0.3s ease-out;
+  }
+  :root[data-playful-motion='on'] .cover-volume {
+    animation: date-stamp 0.4s ease-out;
+  }
+  :root[data-playful-motion='on'] .nav-link[aria-current='page'] > svg {
+    animation: sticker-wiggle 0.4s ease-out;
+  }
+  :root[data-playful-motion='on'] .story-streak > svg {
+    animation: tiny-heartbeat 5s ease-in-out 1s infinite;
+  }
+  :root[data-playful-motion='on'] .btn-primary:active:not(:disabled),
+  :root[data-playful-motion='on'] .btn-secondary:active:not(:disabled),
+  :root[data-playful-motion='on'] .surprise-memory:active:not(:disabled),
+  :root[data-playful-motion='on'] .delight-toggle:active:not(:disabled) {
+    scale: 0.97;
+  }
+  @media (hover: hover) {
+    :root[data-playful-motion='on'] .love-stamp:hover {
+      rotate: 3deg;
+      scale: 1.05;
+    }
+    :root[data-playful-motion='on'] .cover-photo-button:hover,
+    :root[data-playful-motion='on'] .cover-photo-button:focus-visible {
+      rotate: 0deg;
+      scale: 1.025;
+      animation-play-state: paused;
+      z-index: 2;
+    }
+    :root[data-playful-motion='on'] .story-card:hover::after,
+    :root[data-playful-motion='on'] .story-card:focus-visible::after {
+      scale: 1.3;
+    }
+    :root[data-playful-motion='on'] .surprise-memory:hover:not(:disabled) svg,
+    :root[data-playful-motion='on'] .collection-stat:hover > svg {
+      animation: sticker-wiggle 0.5s ease-out;
+    }
+  }
+  @keyframes chapter-open {
+    from {
+      opacity: 0;
+      transform: perspective(1000px) rotateY(-7deg) translateY(9px);
+    }
+    to {
+      opacity: 1;
+      transform: perspective(1000px) rotateY(0) translateY(0);
+    }
+  }
+  @keyframes letter-unfold {
+    from {
+      opacity: 0;
+      transform: perspective(600px) rotateX(-10deg) scale(0.96);
+    }
+    to {
+      opacity: 1;
+      transform: perspective(600px) rotateX(0) scale(1);
+    }
+  }
+  @keyframes ribbon-sway {
+    0%,
+    100% {
+      rotate: -2deg;
+    }
+    50% {
+      rotate: 3deg;
+    }
+  }
+  @keyframes date-stamp {
+    0% {
+      opacity: 0.5;
+      transform: scale(0.85) rotate(-5deg);
+    }
+    70% {
+      opacity: 1;
+      transform: scale(1.06) rotate(1deg);
+    }
+    100% {
+      opacity: 1;
+      transform: scale(1) rotate(0);
     }
   }
   :root[data-page-visible='false'] *,

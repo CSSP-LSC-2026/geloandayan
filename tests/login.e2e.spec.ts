@@ -165,7 +165,7 @@ test('password changes inside the website preserve drafts and require the new lo
     await settings.getByRole('button', { name: 'Close dialog', exact: true }).click()
     await expect(page.getByLabel('Dear little diary…')).toHaveValue(draft)
     await page.getByRole('button', { name: 'Save today’s story', exact: true }).click()
-    await expect(page.getByRole('button', { name: 'Update this story', exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Edit this story', exact: true })).toBeVisible()
 
     await second.reload()
     await expect(second.getByLabel('Our scrapbook password', { exact: true })).toBeVisible()

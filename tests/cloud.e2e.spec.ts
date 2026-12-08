@@ -68,7 +68,7 @@ test('cloud pages unlock privately and saved photos and stories are visible on a
     .getByLabel('Dear little diary…')
     .fill('A shared little chapter, from two different screens.')
   await page.getByRole('button', { name: 'Save today’s story', exact: true }).click()
-  await expect(page.getByRole('button', { name: 'Update this story', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Edit this story', exact: true })).toBeVisible()
   const [stored] = await db.query<{ document: ScrapbookData }>(
     'SELECT document FROM scrapbook_state WHERE id = 1',
   )
@@ -92,9 +92,10 @@ test('cloud pages unlock privately and saved photos and stories are visible on a
     second.getByRole('button', { name: 'Open memory: Coffee, saved in the cloud' }),
   ).toBeVisible()
   await navigate(second, 'story')
-  await expect(second.getByLabel('Dear little diary…')).toHaveValue(
+  await expect(second.locator('.story-reader-content')).toContainText(
     'A shared little chapter, from two different screens.',
   )
+  await expect(second.getByLabel('Dear little diary…')).toHaveCount(0)
   await other.close()
 })
 
@@ -155,7 +156,8 @@ test('an expired cloud session can be unlocked without losing the open story dra
   await navigate(page, 'story')
   await page.getByLabel('Dear little diary…').fill('A first cloud chapter.')
   await page.getByRole('button', { name: 'Save today’s story', exact: true }).click()
-  await expect(page.getByRole('button', { name: 'Update this story', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Edit this story', exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Edit this story', exact: true }).click()
   await page
     .getByLabel('Dear little diary…')
     .fill('Please keep this unsaved chapter while I unlock again.')
@@ -205,7 +207,8 @@ test('a story edited on another device cannot silently overwrite an open draft',
   await navigate(page, 'story')
   await page.getByLabel('Dear little diary…').fill('The first shared page.')
   await page.getByRole('button', { name: 'Save today’s story', exact: true }).click()
-  await expect(page.getByRole('button', { name: 'Update this story', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Edit this story', exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Edit this story', exact: true }).click()
   await page.getByLabel('Dear little diary…').fill('My unsaved version of our day.')
   const [row] = await db.query<{ document: ScrapbookData }>(
     'SELECT document FROM scrapbook_state WHERE id = 1',

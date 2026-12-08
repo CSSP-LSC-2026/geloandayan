@@ -1,11 +1,13 @@
-// Tiny, locally synthesized UI sounds. No files, requests, autoplay, or music.
+// Tiny, locally synthesized UI sounds. No files, requests, autoplay, or background music.
 // The graph is created only from an explicit user gesture, never on page load.
-export type SoundCue = 'tap' | 'page' | 'love' | 'save' | 'photo' | 'soften'
+export type SoundCue = 'tap' | 'page' | 'love' | 'save' | 'photo' | 'soften' | 'read' | 'reveal'
 
 type AudioWindow = Window & { webkitAudioContext?: typeof AudioContext }
 const priorities: Record<SoundCue, number> = {
   tap: 0,
   page: 1,
+  read: 1,
+  reveal: 3,
   photo: 2,
   soften: 2,
   love: 3,
@@ -131,6 +133,13 @@ export class ScrapbookSounds {
     oscillator.stop(start + duration + 0.02)
   }
 
+  // A quiet upper partial gives these tiny chimes a music-box/bell quality
+  // instead of a bare electronic beep. Every voice still has a bounded tail.
+  private bell(frequency: number, delay: number, duration: number, volume: number): void {
+    this.note(frequency, delay, duration, volume)
+    this.note(frequency * 2, delay + 0.005, duration * 0.65, volume * 0.11)
+  }
+
   private rustle(delay: number, duration: number, volume: number, frequency: number): void {
     const context = this.context!
     if (!this.noise) {
@@ -175,34 +184,49 @@ export class ScrapbookSounds {
       return
     const now = performance.now()
     if (now - this.lastCue.time < 90 && priorities[cue] <= this.lastCue.priority) return
-    if (this.sources.size > 12) this.stopVoices()
+    if (this.sources.size > 20) this.stopVoices()
     this.lastCue = { time: now, priority: priorities[cue] }
     try {
       switch (cue) {
         case 'tap':
-          this.note(640, 0, 0.055, 0.17, 410)
+          // A little bubble, never a keyboard/typing sound.
+          this.note(720, 0, 0.065, 0.12, 1080)
+          this.note(1440, 0.018, 0.05, 0.025)
           break
         case 'page':
-          this.rustle(0, 0.15, 0.3, 1550)
-          this.note(490, 0.025, 0.085, 0.07, 620)
+          this.rustle(0, 0.13, 0.13, 1050)
+          this.note(440, 0.02, 0.085, 0.06, 660)
+          this.note(880, 0.065, 0.09, 0.035)
+          break
+        case 'read':
+          this.rustle(0, 0.17, 0.12, 950)
+          this.bell(659.25, 0.035, 0.2, 0.1)
+          this.bell(987.77, 0.115, 0.24, 0.055)
           break
         case 'photo':
-          this.rustle(0, 0.034, 0.4, 2300)
-          this.rustle(0.065, 0.055, 0.24, 1200)
+          this.rustle(0, 0.03, 0.22, 1800)
+          this.rustle(0.065, 0.05, 0.12, 1000)
+          this.bell(1318.51, 0.09, 0.15, 0.035)
           break
         case 'soften':
-          this.note(570, 0, 0.14, 0.19, 320)
+          this.note(660, 0, 0.12, 0.1, 440)
+          this.note(330, 0.045, 0.14, 0.045)
           break
         case 'love':
-          this.note(659.25, 0, 0.19, 0.24)
-          this.note(783.99, 0.075, 0.2, 0.21)
-          this.note(987.77, 0.15, 0.25, 0.16)
+          this.note(587.33, 0, 0.12, 0.18, 739.99)
+          this.note(739.99, 0.085, 0.14, 0.15, 880)
+          this.bell(1174.66, 0.17, 0.28, 0.09)
+          break
+        case 'reveal':
+          this.bell(783.99, 0, 0.2, 0.11)
+          this.bell(1174.66, 0.075, 0.25, 0.09)
+          this.bell(1567.98, 0.15, 0.3, 0.045)
           break
         case 'save':
-          this.note(523.25, 0, 0.24, 0.22)
-          this.note(659.25, 0.09, 0.25, 0.21)
-          this.note(783.99, 0.18, 0.28, 0.19)
-          this.note(1046.5, 0.29, 0.36, 0.14)
+          this.bell(523.25, 0, 0.22, 0.19)
+          this.bell(659.25, 0.085, 0.24, 0.16)
+          this.bell(783.99, 0.17, 0.27, 0.14)
+          this.bell(1046.5, 0.27, 0.36, 0.09)
           break
       }
     } catch {

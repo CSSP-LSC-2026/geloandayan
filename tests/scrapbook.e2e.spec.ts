@@ -176,12 +176,15 @@ test('writes, reopens, edits and deletes daily stories without losing unsaved th
   await page.getByLabel('Dear little diary…').fill('Today we started keeping the little things.')
   await page.getByLabel('Written by').selectOption('Gelo')
   await page.getByRole('button', { name: 'Save today’s story', exact: true }).click()
-  await expect(page.getByRole('button', { name: 'Update this story' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Edit this story' })).toBeVisible()
   await navigate(page, 'home')
   await expect(
     page.getByRole('heading', { name: 'A day for our little book', exact: true }),
   ).toBeVisible()
   await navigate(page, 'story')
+  await expect(page.locator('.story-reader')).toContainText('A day for our little book')
+  await expect(page.getByLabel('Dear little diary…')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Edit this story', exact: true }).click()
   await expect(page.getByLabel(/Name this day/)).toHaveValue('A day for our little book')
   await expect(page.getByLabel('Dear little diary…')).toHaveValue(
     'Today we started keeping the little things.',
@@ -199,13 +202,15 @@ test('writes, reopens, edits and deletes daily stories without losing unsaved th
   await page.getByRole('button', { name: 'Update this story' }).click()
   await page.reload()
   await navigate(page, 'story')
-  await expect(page.getByLabel('Dear little diary…')).toHaveValue(
+  await expect(page.locator('.story-reader-content')).toContainText(
     'An updated little story — still ours.',
   )
   await previousDay.click()
-  await expect(page.getByLabel(/Name this day/)).toHaveValue('The ordinary kind of wonderful')
+  await expect(page.locator('.story-reader')).toContainText('The ordinary kind of wonderful')
+  await expect(page.getByLabel('Dear little diary…')).toHaveCount(0)
   await page.getByRole('button', { name: 'Back to today’s page' }).click()
-  await expect(page.getByLabel(/Name this day/)).toHaveValue('A day for our little book')
+  await expect(page.locator('.story-reader')).toContainText('A day for our little book')
+  await page.getByRole('button', { name: 'Edit this story', exact: true }).click()
   page.once('dialog', (d) => d.accept())
   await page.getByRole('button', { name: 'Delete story', exact: true }).click()
   await expect(page.getByLabel('Dear little diary…')).toHaveValue('')
@@ -354,7 +359,7 @@ test('changes made from two tabs do not overwrite each other', async ({ page, co
     .getByLabel('Dear little diary…')
     .fill('A new page, while the other tab saves a favorite.')
   await page.getByRole('button', { name: 'Save today’s story', exact: true }).click()
-  await expect(page.getByRole('button', { name: 'Update this story' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Edit this story' })).toBeVisible()
   await navigate(page, 'memories')
   await expect(
     page.getByRole('button', { name: 'Unfavorite Two cups, one happy place', exact: true }),
@@ -376,12 +381,13 @@ test('blocked browser databases do not prevent reading or saving to Neon', async
   await navigate(page, 'story')
   await page.getByLabel('Dear little diary…').fill('Saved in Neon, without a browser database.')
   await page.getByRole('button', { name: 'Save today’s story', exact: true }).click()
-  await expect(page.getByRole('button', { name: 'Update this story', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Edit this story', exact: true })).toBeVisible()
   await page.reload()
   await navigate(page, 'story')
-  await expect(page.getByLabel('Dear little diary…')).toHaveValue(
+  await expect(page.locator('.story-reader-content')).toContainText(
     'Saved in Neon, without a browser database.',
   )
+  await expect(page.getByLabel('Dear little diary…')).toHaveCount(0)
 })
 
 test('hero text and photo captions never overlap at phone, tablet and desktop widths', async ({
@@ -405,6 +411,9 @@ test('hero text and photo captions never overlap at phone, tablet and desktop wi
         art: rect('.cover-art'),
         front: rect('.cover-photo-front .cover-caption'),
         back: rect('.cover-photo-back .cover-caption'),
+        frontPhoto: rect('.cover-photo-front'),
+        stamp: rect('.love-stamp'),
+        stampLabel: rect('.love-stamp-label'),
         overflow: document.documentElement.scrollWidth > innerWidth,
       }
     })
@@ -430,6 +439,18 @@ test('hero text and photo captions never overlap at phone, tablet and desktop wi
       layout.front.top < layout.back.bottom &&
       layout.front.bottom > layout.back.top
     expect(captionsOverlap, `photo captions overlap at ${width}px`).toBe(false)
+    expect(layout.stampLabel.left, `stamp label left at ${width}px`).toBeGreaterThan(
+      layout.stamp.left,
+    )
+    expect(layout.stampLabel.right, `stamp label right at ${width}px`).toBeLessThan(
+      layout.stamp.right,
+    )
+    expect(layout.stampLabel.bottom, `stamp label bottom at ${width}px`).toBeLessThan(
+      layout.stamp.bottom,
+    )
+    expect(layout.stamp.bottom, `stamp/photo overlap at ${width}px`).toBeLessThan(
+      layout.frontPhoto.top,
+    )
     expect(layout.overflow, `page overflows at ${width}px`).toBe(false)
   }
   await page.setViewportSize({

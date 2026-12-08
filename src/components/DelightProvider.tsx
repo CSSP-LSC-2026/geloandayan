@@ -20,7 +20,7 @@ interface Burst {
   host: HTMLElement
 }
 const COLORS = ['#cc657e', '#bd8f4b', '#95b19b', '#b5a1ca', '#d98b77']
-const CUES: SoundCue[] = ['tap', 'page', 'love', 'save', 'photo', 'soften']
+const CUES: SoundCue[] = ['tap', 'page', 'love', 'save', 'photo', 'soften', 'read', 'reveal']
 
 export default function DelightProvider({ children }: { children: ReactNode }) {
   const [settings, setSettings] = useState(readDelightSettings)
@@ -149,7 +149,7 @@ export default function DelightProvider({ children }: { children: ReactNode }) {
     if (ready) {
       setSettings((current) => ({ ...current, sound: true }))
       setSoundUnavailable(false)
-      setSoundMessage('Sound effects on. Soft taps, paper turns, and happy little chimes.')
+      setSoundMessage('Sound effects on. Bubble pops, soft paper turns, and tiny music-box chimes.')
       sound.play('love')
     } else {
       sound.mute()

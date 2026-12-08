@@ -4,14 +4,20 @@ import {
   Flower2,
   Heart,
   ImagePlus,
+  Shuffle,
+  X,
   Images,
   Sparkles,
   Video,
 } from 'lucide-react'
+import { useId, useRef, useState } from 'react'
 import { feedbackPoint, useDelight } from '../lib/delight'
-import { formatDate, promptForDate, todayStr } from '../lib/prompts'
+import { formatDate, promptForDate } from '../lib/prompts'
+import { monthlyEdition } from '../lib/edition'
+import { useToday } from '../lib/useToday'
 import type { DayStory, Memory, Tab } from '../types'
 import PolaroidCard from './PolaroidCard'
+import StoryKindBadge from './StoryKindBadge'
 
 interface Props {
   memories: Memory[]
@@ -20,9 +26,80 @@ interface Props {
   onOpenMemory: (memory: Memory) => void
 }
 
+const LITTLE_NOTES = [
+  'The ordinary days with your favorite person are a kind of magic, too.',
+  'A tiny reminder: you don’t need a big occasion to make a beautiful memory.',
+  'One photo. One little story. A whole lot of us.',
+  'Here’s to all the chapters you haven’t lived yet.',
+  'Keep the blurry photos, the silly stories, and the beautifully imperfect days.',
+]
+
+function CoverPhoto({
+  memory,
+  front,
+  onOpen,
+}: {
+  memory?: Memory
+  front?: boolean
+  onOpen: (memory: Memory) => void
+}) {
+  const fallback = front ? '/images/sunset.jpg' : '/images/coffee.jpg'
+  const content = (
+    <>
+      <span
+        className={`tape ${front ? 'tape-pink -top-3 left-1/2 -translate-x-1/2 rotate-[-7deg]' : 'tape-mint -top-3 left-8 rotate-[6deg]'}`}
+        aria-hidden="true"
+      />
+      <img
+        src={memory?.mediaUrl || fallback}
+        onError={(event) => {
+          if (!event.currentTarget.src.endsWith(fallback)) event.currentTarget.src = fallback
+        }}
+        alt=""
+        className={`${front ? 'aspect-[5/4]' : 'aspect-square'} w-full object-cover`}
+      />
+      <p className="cover-caption font-hand">
+        {front ? 'a moment worth keeping' : 'the sweetest little things'}
+      </p>
+      {memory && (
+        <span className="cover-photo-hint">
+          <BookHeart size={12} aria-hidden="true" />
+          tap to revisit
+        </span>
+      )}
+    </>
+  )
+  const className = `cover-photo ${front ? 'cover-photo-front' : 'cover-photo-back'} ${memory ? 'cover-photo-button' : ''}`
+  return memory ? (
+    <button
+      type="button"
+      data-sound="handled"
+      className={className}
+      onClick={() => onOpen(memory)}
+      aria-label={`Revisit a memory: ${memory.title}`}
+    >
+      {content}
+    </button>
+  ) : (
+    <div className={className} aria-hidden="true">
+      {content}
+    </div>
+  )
+}
+
 export default function HomePage({ memories, stories, onNavigate, onOpenMemory }: Props) {
-  const { celebrate } = useDelight()
-  const today = todayStr()
+  const { celebrate, play } = useDelight()
+  const today = useToday()
+  const edition = monthlyEdition(today)
+  const [noteIndex, setNoteIndex] = useState(-1)
+  const [lastSurprise, setLastSurprise] = useState('')
+  const letterId = useId()
+  const noteOrigin = useRef<HTMLElement | null>(null)
+  const sendLove = (element: HTMLElement) => {
+    noteOrigin.current = element
+    setNoteIndex((index) => (index + 1) % LITTLE_NOTES.length)
+    celebrate('love', feedbackPoint(element))
+  }
   const todayStory = stories.find((s) => s.date === today)
   const photos = memories.filter((m) => m.type === 'photo')
   const ownPhotos = photos.filter((m) => !m.example).sort((a, b) => b.date.localeCompare(a.date))
@@ -65,7 +142,7 @@ export default function HomePage({ memories, stories, onNavigate, onOpenMemory }
               onClick={() => onNavigate('story')}
               className="flex min-h-11 items-center gap-2 px-1 text-xs font-bold text-rose"
             >
-              Write our daily story
+              Open our daily stories
               <ArrowRight size={15} aria-hidden="true" />
             </button>
           </div>
@@ -74,50 +151,64 @@ export default function HomePage({ memories, stories, onNavigate, onOpenMemory }
             data-sound="handled"
             aria-label="Send a little love"
             className="cover-note love-note font-note"
-            onClick={(event) => celebrate('love', feedbackPoint(event.currentTarget))}
+            onClick={(event) => sendLove(event.currentTarget)}
+            aria-expanded={noteIndex >= 0}
+            aria-controls={letterId}
           >
             <Heart size={15} aria-hidden="true" />
             send a little love
             <Sparkles size={12} aria-hidden="true" />
           </button>
+          <div id={letterId} hidden={noteIndex < 0} className="cover-letter">
+            <span className="cover-letter-fold" aria-hidden="true" />
+            <div className="flex items-center justify-between gap-3">
+              <p className="eyebrow">a tiny reminder, just for you</p>
+              <button
+                type="button"
+                data-sound="handled"
+                aria-label="Fold up the little note"
+                onClick={() => {
+                  setNoteIndex(-1)
+                  play('soften')
+                  noteOrigin.current?.focus({ preventScroll: true })
+                }}
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full hover:bg-[#fce8ed]"
+              >
+                <X size={14} aria-hidden="true" />
+              </button>
+            </div>
+            <p className="cover-letter-message font-note" aria-live="polite" aria-atomic="true">
+              <span key={noteIndex}>{LITTLE_NOTES[noteIndex] ?? ''}</span>
+            </p>
+            <span className="mt-3 block font-hand text-lg text-rose" aria-hidden="true">
+              a little love, for keeps ♡
+            </span>
+          </div>
         </div>
-        <div className="cover-art" aria-hidden="true">
-          <div className="cover-grid" />
-          <div className="cover-photo cover-photo-back">
-            <span className="tape tape-mint -top-3 left-8 rotate-[6deg]" />
-            <img
-              src={ownPhotos[1]?.mediaUrl || '/images/coffee.jpg'}
-              onError={(e) => {
-                e.currentTarget.src = '/images/coffee.jpg'
-              }}
-              alt=""
-              className="aspect-square w-full object-cover"
-            />
-            <p className="cover-caption font-hand">the sweetest little things</p>
-          </div>
-          <div className="cover-photo cover-photo-front">
-            <span className="tape tape-pink -top-3 left-1/2 -translate-x-1/2 rotate-[-7deg]" />
-            <img
-              src={ownPhotos[0]?.mediaUrl || '/images/sunset.jpg'}
-              onError={(e) => {
-                e.currentTarget.src = '/images/sunset.jpg'
-              }}
-              alt=""
-              className="aspect-[5/4] w-full object-cover"
-            />
-            <p className="cover-caption font-hand">a moment worth keeping</p>
-          </div>
-          <Flower2 className="cover-flower" size={66} strokeWidth={1.4} />
-          <div className="love-stamp">
-            <Heart size={24} strokeWidth={1.5} />
-            <span className="font-hand text-xl">for keeps</span>
-          </div>
+        <div className="cover-art">
+          <div className="cover-grid" aria-hidden="true" />
+          <CoverPhoto memory={ownPhotos[1]} onOpen={onOpenMemory} />
+          <CoverPhoto front memory={ownPhotos[0]} onOpen={onOpenMemory} />
+          <Flower2 className="cover-flower" size={66} strokeWidth={1.4} aria-hidden="true" />
+          <button
+            type="button"
+            className="love-stamp"
+            data-sound="handled"
+            aria-label="Open a little love note"
+            aria-expanded={noteIndex >= 0}
+            aria-controls={letterId}
+            onClick={(event) => sendLove(event.currentTarget)}
+          >
+            <Heart size={24} strokeWidth={1.5} aria-hidden="true" />
+            <span className="love-stamp-label font-hand">for keeps</span>
+          </button>
           <Sparkles
             className="cover-twinkle absolute right-2 top-8 text-[#ba8b60]"
             size={31}
             strokeWidth={1.3}
+            aria-hidden="true"
           />
-          <svg className="cover-arrow" viewBox="0 0 150 65" fill="none">
+          <svg className="cover-arrow" viewBox="0 0 150 65" fill="none" aria-hidden="true">
             <path
               d="M5 44C27 66 77 63 94 41 110 21 96 8 83 18 72 28 99 55 140 13m-15 2 17-5-3 17"
               stroke="currentColor"
@@ -127,9 +218,14 @@ export default function HomePage({ memories, stories, onNavigate, onOpenMemory }
             />
           </svg>
         </div>
-        <div className="cover-footer" aria-hidden="true">
+        <div className="cover-footer">
           <span>THE GELO & AYAN CHRONICLES</span>
-          <span>VOL. 01 · STILL WRITING OUR STORY</span>
+          <span className="cover-edition" aria-label={`Volume ${edition.number}, ${edition.month}`}>
+            <span key={edition.volume} className="cover-volume">
+              VOL. {edition.volume}
+            </span>{' '}
+            · {edition.month.toUpperCase()}
+          </span>
         </div>
       </section>
 
@@ -148,6 +244,11 @@ export default function HomePage({ memories, stories, onNavigate, onOpenMemory }
           <h2 id="daily-prompt-title" className="mt-3 max-w-xl font-hand text-[32px] leading-tight">
             {todayStory ? todayStory.title : `“${promptForDate(today)}”`}
           </h2>
+          {todayStory && (
+            <div className="mt-3">
+              <StoryKindBadge category={todayStory.category} />
+            </div>
+          )}
           {todayStory ? (
             <p className="mt-2 line-clamp-2 font-note text-lg leading-6 text-ink-soft">
               {todayStory.content}
@@ -163,7 +264,7 @@ export default function HomePage({ memories, stories, onNavigate, onOpenMemory }
             onClick={() => onNavigate('story')}
             className="mt-4 flex min-h-10 items-center gap-2 text-xs font-bold text-rose"
           >
-            {todayStory ? 'Read or edit today’s story' : 'Write today’s little story'}
+            {todayStory ? 'Read today’s story' : 'Write today’s little story'}
             <ArrowRight size={15} aria-hidden="true" />
           </button>
         </section>
@@ -193,7 +294,7 @@ export default function HomePage({ memories, stories, onNavigate, onOpenMemory }
                 label: stories.length === 1 ? 'story' : 'stories',
               },
             ].map((stat) => (
-              <div key={stat.label}>
+              <div key={stat.label} className="collection-stat">
                 <stat.icon
                   size={16}
                   className="text-[#56745c]"
@@ -213,6 +314,24 @@ export default function HomePage({ memories, stories, onNavigate, onOpenMemory }
           >
             Turn the pages
             <ArrowRight size={14} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            data-sound="handled"
+            aria-label="Surprise me with a memory"
+            disabled={!memories.length}
+            className="surprise-memory"
+            onClick={() => {
+              const choices = memories.filter((memory) => memory.id !== lastSurprise)
+              const memory = choices[Math.floor(Math.random() * choices.length)] ?? memories[0]
+              if (!memory) return
+              setLastSurprise(memory.id)
+              play('reveal')
+              onOpenMemory(memory)
+            }}
+          >
+            <Shuffle size={15} aria-hidden="true" />
+            Surprise me<span className="font-note text-sm font-normal">a page to revisit</span>
           </button>
         </section>
       </div>

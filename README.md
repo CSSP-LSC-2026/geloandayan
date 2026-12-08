@@ -7,9 +7,11 @@ A cute, easy-to-navigate scrapbook for photos, little films, and daily stories. 
 - A responsive paper-and-polaroid hero with comfortably spaced, wrapping text and captions.
 - Photo/video uploads with titles, dates, captions, moods, tags, locations, and optional stories.
 - Search, date sorting, favorites, and a simple mobile navigation bar.
-- An editable **Story of the Day**, writing prompts, a calendar, and writing streaks.
-- Floating polaroids, twinkling doodles, playful page/card entrances, and tiny heart/sparkle celebrations.
-- Optional soft taps, paper turns, photo clicks, and save chimes, with visible sound/motion controls.
+- Reader-first **daily stories**, with a diary reading view, larger-text toggle, previous/next pages, and an explicit **Edit this story** action. New days still open a fresh writing page with prompts, a calendar, and writing streaks.
+- A **Kind of day** category in the story form: Everyday, Date day, We became official, Wedding day, Anniversary, or Celebration. Badges and a shelf filter help you revisit those chapters; there is no separate events page. Existing stories/backups without a category still work as Everyday.
+- A cover edition that advances automatically each calendar month: **December 2026 = VOL. 01**, January 2027 = VOL. 02, and so on across years. An already-open page updates at local midnight or when the tab wakes up; no manual edit or saved story is needed.
+- Tap-to-revisit cover photos, **Surprise me** memories, unfolding little love notes, floating polaroids, twinkling doodles, paper/ribbon animations, and tiny heart/sparkle celebrations.
+- Optional bubble pops, soft paper turns, photo clicks, and tiny music-box chimes, with visible sound/motion controls and a sound-preview button.
 - A website-managed shared login: sign in with a starter password, choose your own on first login, and change it later in settings. Passwords are hashed in Neon; sessions use signed HttpOnly cookies.
 - Actual photo/video bytes stored in Neon, in small binary chunks; authenticated media endpoints support video seeking.
 - Cross-device saved pages, with clean-tab refreshes on focus and every 30 seconds while visible.
@@ -91,7 +93,7 @@ npm run test:e2e
 
 On Linux x64 where the browser CDN is inaccessible, `npm run test:portable` uses the browser installed through npm instead.
 
-Tests cover the actual API handlers and PostgreSQL-compatible SQL through PGlite, plus desktop/mobile browser flows using the same cloud API. All browser suites replace only the Neon transport with an in-process database; they do **not** claim to verify a live Neon account. Coverage includes automatic/idempotent schema setup, legacy upgrades, mandatory first-login password changes, concurrent setup claims, password rotation/session revocation, authentication/CSRF/rate limits, binary uploads and ranges, persistence, cross-device reads, complete backups, session-expiry draft recovery, failures, rejection of HTML/missing/non-Neon APIs, independence from IndexedDB, accessibility checks, and hero non-overlap at eleven widths from 320 to 1440 pixels. Dedicated motion-enabled tests also cover heart effects, persisted opt-in audio, video/background silence, live reduced-motion changes, blocked audio/preferences, and failure-safe celebrations.
+Tests cover the actual API handlers and PostgreSQL-compatible SQL through PGlite, plus desktop/mobile browser flows using the same cloud API. All browser suites replace only the Neon transport with an in-process database; they do **not** claim to verify a live Neon account. Coverage includes reader-first story navigation, category persistence/filtering/backups and legacy compatibility, automatic month/year edition rollover in an already-open tab, pending-save navigation locks, automatic/idempotent schema setup, legacy upgrades, mandatory first-login password changes, concurrent setup claims, password rotation/session revocation, authentication/CSRF/rate limits, binary uploads and ranges, persistence, cross-device reads, complete backups, session-expiry draft recovery, failures, rejection of HTML/missing/non-Neon APIs, independence from IndexedDB, accessibility checks, and hero/seal non-overlap at eleven widths from 320 to 1440 pixels. Dedicated motion-enabled tests also cover heart effects, persisted opt-in audio, video/background silence, live reduced-motion changes, blocked audio/preferences, and failure-safe celebrations.
 
 ## Layout
 

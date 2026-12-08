@@ -3,13 +3,21 @@ import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { unlockScrapbook } from '../lib/api'
 import DelightControls from './DelightControls'
+import ChangePassword from './ChangePassword'
 import { storageError } from '../lib/storage'
 
 interface Props {
   onUnlock: () => void
+  onRequirePasswordChange: () => void
+  requirePasswordChange: boolean
   expired?: boolean
 }
-export default function UnlockScrapbook({ onUnlock, expired = false }: Props) {
+export default function UnlockScrapbook({
+  onUnlock,
+  onRequirePasswordChange,
+  requirePasswordChange,
+  expired = false,
+}: Props) {
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -19,15 +27,19 @@ export default function UnlockScrapbook({ onUnlock, expired = false }: Props) {
     setBusy(true)
     setError('')
     try {
-      await unlockScrapbook(password)
+      const session = await unlockScrapbook(password)
       setPassword('')
-      onUnlock()
+      if (session.passwordChangeRequired) onRequirePasswordChange()
+      else onUnlock()
     } catch (e) {
       setError(storageError(e))
     } finally {
       setBusy(false)
     }
   }
+  if (requirePasswordChange)
+    return <ChangePassword initialSetup titleId="unlock-title" onChanged={onUnlock} />
+
   return (
     <div className="mx-auto w-full max-w-md p-6 sm:p-8">
       <Heart className="mx-auto mb-4 text-rose" size={34} aria-hidden="true" />
@@ -72,7 +84,7 @@ export default function UnlockScrapbook({ onUnlock, expired = false }: Props) {
         </button>
       </form>
       <p className="mt-5 text-center text-xs leading-5 text-ink-soft">
-        One shared scrapbook. Your photos, videos, and stories, wherever you are.
+        First visit? Use the starter password, then choose your own private one on the next screen.
       </p>
       <DelightControls compact />
     </div>

@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
 import { before, after, beforeEach, test } from 'node:test'
-import { readFile } from 'node:fs/promises'
+import { readFile, readdir } from 'node:fs/promises'
 import { PGlite } from '@electric-sql/pglite'
 import { handleApi } from '../../server/app'
+import { STARTER_PASSWORD } from '../../server/auth'
 import type { Database, Env } from '../../server/db'
 import { parseRange } from '../../server/media'
 import { SEED_MEMORIES, SEED_STORIES } from '../fixtures/scrapbook'
@@ -11,9 +12,8 @@ import { UPLOAD_CHUNK_SIZE } from '../../src/lib/validation'
 // Deliberately fake, test-only credentials. No external database is contacted.
 const env: Env = {
   DATABASE_URL: 'postgresql://test@local.invalid/scrapbook',
-  SCRAPBOOK_PASSWORD: 'test-only-scrapbook-password',
-  SESSION_SECRET: 'test-only-session-signing-secret-1234567890',
 }
+const PASSWORD = 'test-only-scrapbook-password'
 let pg: PGlite
 let db: Database
 let cookie: string
@@ -41,9 +41,9 @@ const api = (req: Request) => handleApi(req, env, () => db)
 const blank = () => ({ version: 2, memories: [], stories: [] })
 before(async () => {
   pg = new PGlite()
-  await pg.exec(
-    await readFile(new URL('../../migrations/001_initial.sql', import.meta.url), 'utf8'),
-  )
+  const migrations = new URL('../../migrations/', import.meta.url)
+  for (const name of (await readdir(migrations)).filter((name) => name.endsWith('.sql')).sort())
+    await pg.exec(await readFile(new URL(name, migrations), 'utf8'))
   db = {
     query: async <T extends Record<string, unknown>>(text: string, params: unknown[] = []) =>
       (await pg.query<T>(text, params)).rows,
@@ -54,19 +54,18 @@ after(async () => {
 })
 beforeEach(async () => {
   await pg.exec(
-    'TRUNCATE scrapbook_media CASCADE; TRUNCATE scrapbook_login_attempts; UPDATE scrapbook_state SET revision = 0, document = \'{"version":2,"memories":[],"stories":[]}\' WHERE id = 1;',
+    'TRUNCATE scrapbook_media CASCADE; TRUNCATE scrapbook_login_attempts; TRUNCATE scrapbook_auth; UPDATE scrapbook_state SET revision = 0, document = \'{"version":2,"memories":[],"stories":[]}\' WHERE id = 1;',
   )
-  const login = await api(
-    request('/api/session', 'POST', { password: env.SCRAPBOOK_PASSWORD }, false),
-  )
-  assert.equal(login.status, 200)
-  cookie = login.headers.get('set-cookie')!.split(';')[0]
+  const setup = await api(request('/api/session', 'POST', { password: STARTER_PASSWORD }, false))
+  assert.equal(setup.status, 200)
+  cookie = setup.headers.get('set-cookie')!.split(';')[0]
+  const changed = await api(request('/api/password', 'POST', { newPassword: PASSWORD }))
+  assert.equal(changed.status, 200)
+  cookie = changed.headers.get('set-cookie')!.split(';')[0]
 })
 
-test('session cookies are private, signed, secure and rotated with the shared password', async () => {
-  const response = await api(
-    request('/api/session', 'POST', { password: env.SCRAPBOOK_PASSWORD }, false),
-  )
+test('session cookies are private, signed, secure and revoked by a website password change', async () => {
+  const response = await api(request('/api/session', 'POST', { password: PASSWORD }, false))
   const header = response.headers.get('set-cookie')!
   for (const expected of ['HttpOnly', 'Secure', 'SameSite=Strict', 'Path=/', 'Max-Age=604800'])
     assert.ok(header.includes(expected))
@@ -79,12 +78,14 @@ test('session cookies are private, signed, secure and rotated with the shared pa
     request('/api/scrapbook', 'GET', undefined, false, { Cookie: cookie + 'x' }),
   )
   assert.equal(tampered.status, 401)
-  const changed = await handleApi(
-    request('/api/scrapbook'),
-    { ...env, SCRAPBOOK_PASSWORD: 'different-test-password' },
-    () => db,
+  const changed = await api(
+    request('/api/password', 'POST', {
+      currentPassword: PASSWORD,
+      newPassword: 'a-different-test-password',
+    }),
   )
-  assert.equal(changed.status, 401)
+  assert.equal(changed.status, 200)
+  assert.equal((await api(request('/api/scrapbook'))).status, 401)
   const logout = await api(request('/api/session', 'DELETE'))
   assert.match(logout.headers.get('set-cookie')!, /Max-Age=0/)
 })
@@ -106,7 +107,7 @@ test('mutating endpoints reject foreign origins and missing CSRF headers', async
   assert.equal(
     (
       await api(
-        request('/api/session', 'POST', { password: env.SCRAPBOOK_PASSWORD }, false, {
+        request('/api/session', 'POST', { password: PASSWORD }, false, {
           Origin: 'https://other.test',
         }),
       )
@@ -146,7 +147,7 @@ test('incorrect passwords are rate-limited in the database, with no raw IP store
       401,
     )
   const limited = await api(
-    request('/api/session', 'POST', { password: env.SCRAPBOOK_PASSWORD }, false, {
+    request('/api/session', 'POST', { password: PASSWORD }, false, {
       'CF-Connecting-IP': '192.0.2.1',
     }),
   )
@@ -162,7 +163,7 @@ test('incorrect passwords are rate-limited in the database, with no raw IP store
   assert.equal(
     (
       await api(
-        request('/api/session', 'POST', { password: env.SCRAPBOOK_PASSWORD }, false, {
+        request('/api/session', 'POST', { password: PASSWORD }, false, {
           'CF-Connecting-IP': '192.0.2.1',
         }),
       )
@@ -176,7 +177,9 @@ test('missing configuration fails closed without exposing credentials or using b
     throw new Error('Must not connect')
   })
   assert.equal(result.status, 503)
-  assert.match(await result.text(), /server secrets/)
+  const body = await result.text()
+  assert.match(body, /DATABASE_URL server secret/)
+  assert.doesNotMatch(body, /SCRAPBOOK_PASSWORD|SESSION_SECRET/)
 })
 
 test('metadata persists as parameterized JSON with optimistic concurrency protection', async () => {

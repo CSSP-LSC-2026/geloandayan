@@ -4,7 +4,7 @@ import type { BrowserContext, Page } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import type { Database } from '../server/db'
 import type { ScrapbookData } from '../src/types'
-import { createTestCloud, TEST_ENV as env, unlock } from './helpers/cloud'
+import { createTestCloud, TEST_PASSWORD, unlock } from './helpers/cloud'
 import type { TestCloud } from './helpers/cloud'
 import { exampleScrapbook } from './fixtures/scrapbook'
 
@@ -163,7 +163,7 @@ test('an expired cloud session can be unlocked without losing the open story dra
   await page.getByRole('button', { name: 'Update this story', exact: true }).click()
   const locked = page.getByRole('dialog', { name: 'Our little world, for keeps.' })
   await expect(locked).toBeVisible()
-  await locked.getByLabel('Our scrapbook password').fill(env.SCRAPBOOK_PASSWORD)
+  await locked.getByLabel('Our scrapbook password').fill(TEST_PASSWORD)
   await locked.getByRole('button', { name: 'Unlock our scrapbook', exact: true }).click()
   await expect(locked).not.toBeVisible()
   await expect(page.getByLabel('Dear little diary…')).toHaveValue(
@@ -183,7 +183,7 @@ test('a misconfigured cloud backend never silently falls back to browser storage
       status: 503,
       contentType: 'application/json',
       body: JSON.stringify({
-        error: 'Cloud storage isn’t configured yet. Set the server secrets.',
+        error: 'Cloud storage isn’t configured yet. Set the DATABASE_URL server secret.',
       }),
     }),
   )
@@ -269,9 +269,23 @@ test('HTML fallbacks and invalid session APIs never open a browser-only scrapboo
     {
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify({ storage: 'local', authenticated: false }),
+      body: JSON.stringify({
+        storage: 'local',
+        authenticated: false,
+        passwordChangeRequired: false,
+      }),
     },
     { status: 200, contentType: 'application/json', body: JSON.stringify({ storage: 'neon' }) },
+    {
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ storage: 'neon', authenticated: false }),
+    },
+    {
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ storage: 'neon', authenticated: false, passwordChangeRequired: true }),
+    },
     { status: 200, contentType: 'application/json', body: 'null' },
     { status: 200, contentType: 'application/json', body: '{broken' },
   ]) {

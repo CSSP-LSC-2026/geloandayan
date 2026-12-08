@@ -3,8 +3,8 @@ pages_build_output_dir = "./dist"
 compatibility_date = "2026-12-08"
 compatibility_flags = ["nodejs_compat"]
 
-# Set these as encrypted Cloudflare Pages runtime secrets, NOT VITE_* variables:
+# The only required encrypted Cloudflare Pages runtime secret (never VITE_*):
 # DATABASE_URL       Neon pooled PostgreSQL connection string (sslmode=require)
-# SCRAPBOOK_PASSWORD Shared private password (at least 12 characters)
-# SESSION_SECRET     Random signing secret (at least 32 characters)
+# The shared password is chosen on the website and hashed in Neon. A session key
+# is generated automatically and stored server-side in the same database.
 # Do not put real values in this file or in the repository.

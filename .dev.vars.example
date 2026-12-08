@@ -1,5 +1,4 @@
 # For `npm run pages:dev`. Copy to .dev.vars; never commit the real file.
 # Use a separate Neon development/preview database, not your production database.
+# This is the only required runtime secret. Set your login password on the website.
 DATABASE_URL=""
-SCRAPBOOK_PASSWORD=""
-SESSION_SECRET=""

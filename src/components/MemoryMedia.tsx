@@ -1,7 +1,7 @@
 /* oxlint-disable jsx-a11y/media-has-caption -- User-provided videos may be silent; no invented caption track is added. */
 import { ImageOff, Play, Video } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { apiRequest } from '../lib/api'
+import { readSession } from '../lib/api'
 import type { Memory } from '../types'
 
 interface Props {
@@ -20,10 +20,14 @@ export default function MemoryMedia({ memory, controls = false, className = '' }
   const handleError = () => {
     setFailedUrl(memory.mediaUrl)
     if (memory.mediaUrl.startsWith('/api/media/')) {
-      void apiRequest('/api/session')
-        .then((response) => response.json())
-        .then((session: { authenticated: boolean }) => {
-          if (!session.authenticated) window.dispatchEvent(new Event('scrapbook:locked'))
+      void readSession()
+        .then((session) => {
+          if (!session.authenticated || session.passwordChangeRequired)
+            window.dispatchEvent(
+              new CustomEvent('scrapbook:locked', {
+                detail: { passwordChangeRequired: session.passwordChangeRequired },
+              }),
+            )
         })
         .catch(() => {
           /* Keep the media error visible if the connection is offline. */

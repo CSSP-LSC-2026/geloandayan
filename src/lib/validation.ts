@@ -1,5 +1,6 @@
 import type { DayStory, Memory, ScrapbookData } from '../types'
 import { isDateString } from './prompts'
+import { isStoryCategory } from './story-kinds'
 
 export const MAX_FILE_SIZE = 50 * 1024 * 1024
 export const LARGE_BACKUP_SIZE = 250 * 1024 * 1024
@@ -87,6 +88,7 @@ export function validStory(v: unknown): v is DayStory {
     isDateString(v.date) &&
     isText(v.title, 160) &&
     isText(v.content, 20000) &&
+    (v.category === undefined || isStoryCategory(v.category)) &&
     isText(v.mood, 100) &&
     isAuthor(v.author) &&
     isText(v.prompt, 500) &&

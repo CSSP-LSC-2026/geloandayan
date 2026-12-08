@@ -60,3 +60,39 @@ test('backup validator accepts real pages and rejects malformed, duplicate, or u
   unsafeUrl.memories[0].mediaUrl = 'javascript:alert(1)'
   expect(() => validateBackup(unsafeUrl)).toThrow('valid')
 })
+
+test('monthly cover editions advance across years without resetting or depending on saved pages', async () => {
+  const { monthlyEdition } = await import('../src/lib/edition')
+  expect(monthlyEdition('2026-12-08')).toEqual({ number: 1, volume: '01', month: 'December 2026' })
+  expect(monthlyEdition('2026-12-31').volume).toBe('01')
+  expect(monthlyEdition('2027-01-01')).toEqual({ number: 2, volume: '02', month: 'January 2027' })
+  expect(monthlyEdition('2027-12-01').volume).toBe('13')
+  expect(monthlyEdition('2028-02-29').volume).toBe('15')
+  expect(monthlyEdition('2026-11-30').volume).toBe('01')
+  expect(() => monthlyEdition('2027-02-29')).toThrow('valid calendar date')
+})
+
+test('story categories are optional for old backups, preserved for new stories, and strictly validated', async () => {
+  const { STORY_KINDS, isStoryCategory, storyKind } = await import('../src/lib/story-kinds')
+  const legacy = backup()
+  expect(validateBackup(legacy).stories[0].category).toBeUndefined()
+  expect(storyKind().id).toBe('everyday')
+  for (const kind of STORY_KINDS) {
+    const data = backup()
+    data.stories[0].category = kind.id
+    expect(validateBackup(data).stories[0].category).toBe(kind.id)
+    expect(isStoryCategory(kind.id)).toBe(true)
+  }
+  for (const category of [null, 12, {}, 'unknown-category', '<script>oops</script>']) {
+    const data = { ...backup(), stories: [{ ...SEED_STORIES[0], category }] }
+    expect(() => validateBackup(data)).toThrow('valid')
+    expect(isStoryCategory(category)).toBe(false)
+  }
+})
+
+test('story reading word counts handle blank space, paragraphs, and a single little sentence', async () => {
+  const { storyWordCount } = await import('../src/lib/story-kinds')
+  expect(storyWordCount(' \n\t ')).toBe(0)
+  expect(storyWordCount('One')).toBe(1)
+  expect(storyWordCount('  A tiny chapter.\n\nJust for us.  ')).toBe(6)
+})

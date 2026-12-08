@@ -196,7 +196,11 @@ test('follows live reduced-motion changes without disabling optional sound', asy
   await expect(controls).toBeEnabled()
   await expect(controls).toHaveAttribute('aria-pressed', 'true')
   await expect(page.locator('.cover-photo-front')).toHaveCSS('animation-name', 'photo-float')
-  await page.getByRole('button', { name: 'Send a little love', exact: true }).click()
+  // Observe a short-lived effect immediately; waiting for unrelated scheduled
+  // navigations can outlast the intentionally bounded 1.4-second burst.
+  await page
+    .getByRole('button', { name: 'Send a little love', exact: true })
+    .click({ noWaitAfter: true })
   await expect(page.locator('.delight-layer')).toHaveCount(1)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await expect(page.locator('.delight-layer')).toHaveCount(0)
@@ -272,7 +276,7 @@ test('only successful memory and diary saves get confetti and happy chimes', asy
     .getByLabel('Dear little diary…')
     .fill('Today we made our scrapbook a little more magical.')
   await page.getByRole('button', { name: 'Save today’s story', exact: true }).click()
-  await expect(page.getByRole('button', { name: 'Update this story', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Edit this story', exact: true })).toBeVisible()
   await expect(page.locator('.delight-layer .delight-petal')).toHaveCount(12)
 })
 
@@ -346,7 +350,7 @@ test('unsupported audio and blocked preference storage never prevent using the s
     .getByLabel('Dear little diary…')
     .fill('All our little moments still work without audio.')
   await page.getByRole('button', { name: 'Save today’s story', exact: true }).click()
-  await expect(page.getByRole('button', { name: 'Update this story', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Edit this story', exact: true })).toBeVisible()
 })
 
 test('a browser that never resolves audio activation cannot strand the sound toggle', async ({
@@ -368,4 +372,58 @@ test('a browser that never resolves audio activation cannot strand the sound tog
   await expect(toggle).toHaveAttribute('aria-pressed', 'false')
   await page.getByRole('button', { name: 'Playful animations', exact: true }).click()
   await expect(page.locator('.cover-photo-front')).toHaveCSS('animation-name', 'none')
+})
+
+test('the keeps seal reveals little notes, and new paper animations share the same pause control', async ({
+  page,
+}) => {
+  await open(page)
+  const stamp = page.getByRole('button', { name: 'Open a little love note', exact: true })
+  await stamp.focus()
+  await stamp.press('Enter')
+  await expect(stamp).toBeFocused()
+  await expect(stamp).toHaveAttribute('aria-expanded', 'true')
+  await expect(page.locator('.cover-letter')).toBeVisible()
+  await expect(page.locator('.cover-letter')).toHaveCSS('animation-name', 'letter-unfold')
+  const first = await page.locator('.cover-letter-message').textContent()
+  await page.getByRole('button', { name: 'Send a little love', exact: true }).click()
+  await expect(page.locator('.cover-letter-message')).not.toHaveText(first!)
+  await page.getByRole('button', { name: 'Playful animations', exact: true }).click()
+  await expect(page.locator('.cover-letter')).toHaveCSS('animation-name', 'none')
+  await expect(page.locator('.delight-layer')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Fold up the little note', exact: true }).click()
+  await expect(page.locator('.cover-letter')).toBeHidden()
+  await expect(page.getByRole('button', { name: 'Send a little love', exact: true })).toBeFocused()
+  await page.getByRole('button', { name: 'Open our daily stories', exact: true }).click()
+  await page
+    .getByRole('button', { name: 'Read story: The ordinary kind of wonderful', exact: true })
+    .click()
+  await expect(page.locator('.story-reader')).toHaveCSS('animation-name', 'none')
+  await page.getByRole('button', { name: 'Playful animations', exact: true }).click()
+  await expect(page.locator('.story-reader')).toHaveCSS('animation-name', 'chapter-open')
+  await expect(page.locator('.story-reader-ribbon')).toHaveCSS('animation-name', 'ribbon-sway')
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect(page.locator('.story-reader')).toHaveCSS('animation-name', 'none')
+  await expect(page.locator('.story-reader-ribbon')).toHaveCSS('animation-name', 'none')
+})
+
+test('cute chimes have an explicit preview and reading cue without autoplay', async ({ page }) => {
+  await open(page)
+  await expect(page.getByRole('button', { name: 'Preview cute sound', exact: true })).toHaveCount(0)
+  expect((await trace(page)).contexts).toBe(0)
+  await page.getByRole('button', { name: 'Sound effects', exact: true }).click()
+  const before = await trace(page)
+  await page.waitForTimeout(120)
+  await page.getByRole('button', { name: 'Preview cute sound', exact: true }).click()
+  await expect.poll(async () => (await trace(page)).tones).toBeGreaterThanOrEqual(before.tones + 6)
+  await page.getByRole('button', { name: 'Open our daily stories', exact: true }).click()
+  const reading = await trace(page)
+  await page.waitForTimeout(120)
+  await page
+    .getByRole('button', { name: 'Read story: The ordinary kind of wonderful', exact: true })
+    .click()
+  await expect.poll(async () => (await trace(page)).tones).toBeGreaterThanOrEqual(reading.tones + 4)
+  await expect.poll(async () => (await trace(page)).rustles).toBeGreaterThan(reading.rustles)
+  await page.getByRole('button', { name: 'Sound effects', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Preview cute sound', exact: true })).toHaveCount(0)
 })

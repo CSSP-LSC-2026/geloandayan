@@ -14,6 +14,7 @@ export default function DelightControls({ compact = false }: { compact?: boolean
     soundMessage,
     toggleSound,
     toggleMotion,
+    play,
   } = useDelight()
   return (
     <div className={`delight-controls ${compact ? 'delight-controls-compact' : ''}`}>
@@ -50,6 +51,18 @@ export default function DelightControls({ compact = false }: { compact?: boolean
           <span>{soundEnabled ? 'Sound on' : 'Sound off'}</span>
           <span className="delight-toggle-light" aria-hidden="true" />
         </button>
+        {soundEnabled && !compact && (
+          <button
+            type="button"
+            data-sound="handled"
+            aria-label="Preview cute sound"
+            title="Try a tiny music-box chime"
+            onClick={() => play('reveal')}
+            className="delight-toggle delight-sample"
+          >
+            <Sparkles size={14} aria-hidden="true" />
+          </button>
+        )}
         <button
           type="button"
           aria-label="Playful animations"
@@ -81,8 +94,8 @@ export default function DelightControls({ compact = false }: { compact?: boolean
         </button>
       </div>
       <span id={descriptionId} className="sr-only">
-        Optional, low-volume taps, paper rustles, and little chimes. No background music. Sounds
-        wait for your interaction and stay quiet while a video is playing.
+        Optional, low-volume bubble pops, soft paper rustles, and tiny music-box chimes. No
+        background music. Sounds wait for your interaction and stay quiet while a video is playing.
       </span>
       <span id={motionDescriptionId} className="sr-only">
         {systemReducedMotion

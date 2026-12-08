@@ -1,8 +1,15 @@
 import type { DayStory, Memory, ScrapbookData } from '../../src/types'
-import { dateOffset, todayStr } from '../../src/lib/prompts'
+import { dateOffset } from '../../src/lib/prompts'
 
 // Test-only example fixtures. Never imported or inserted by the application.
-const today = todayStr()
+// Match Playwright's Asia/Manila browser date, not the test runner's UTC date:
+// otherwise yesterday's calendar story disappears from tests after 16:00 UTC.
+const today = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Manila',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+}).format(new Date())
 export const SEED_MEMORIES: Memory[] = [
   {
     id: 'example-sunset',

@@ -361,3 +361,31 @@ test('database outages do not expose connection strings, SQL or personal content
   assert.ok(!body.includes('secret-password'))
   assert.match(body, /Nothing was saved/)
 })
+
+test('story categories persist in Neon metadata and invalid kinds cannot change the shared pages', async () => {
+  const kinds = ['everyday', 'date', 'official', 'wedding', 'anniversary', 'celebration']
+  for (const [index, category] of kinds.entries()) {
+    const data = { version: 2, memories: [], stories: [{ ...SEED_STORIES[0], category }] }
+    const result = await api(request('/api/scrapbook', 'PUT', { revision: String(index), data }))
+    assert.equal(result.status, 200)
+    assert.equal(
+      ((await result.json()) as { data: { stories: { category: string }[] } }).data.stories[0]
+        .category,
+      category,
+    )
+  }
+  for (const category of ['not-a-kind', null, { arbitrary: true }, 5]) {
+    const data = { version: 2, memories: [], stories: [{ ...SEED_STORIES[0], category }] }
+    assert.equal(
+      (await api(request('/api/scrapbook', 'PUT', { revision: String(kinds.length), data })))
+        .status,
+      400,
+    )
+  }
+  const stored = (await (await api(request('/api/scrapbook'))).json()) as {
+    revision: string
+    data: { stories: { category: string }[] }
+  }
+  assert.equal(stored.revision, String(kinds.length))
+  assert.equal(stored.data.stories[0].category, 'celebration')
+})

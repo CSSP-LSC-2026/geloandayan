@@ -10,7 +10,7 @@ A cute, easy-to-navigate scrapbook for photos, little films, and daily stories. 
 - An editable **Story of the Day**, writing prompts, a calendar, and writing streaks.
 - Floating polaroids, twinkling doodles, playful page/card entrances, and tiny heart/sparkle celebrations.
 - Optional soft taps, paper turns, photo clicks, and save chimes, with visible sound/motion controls.
-- A private shared scrapbook protected by a shared password and signed HttpOnly session cookies.
+- A website-managed shared login: sign in with a starter password, choose your own on first login, and change it later in settings. Passwords are hashed in Neon; sessions use signed HttpOnly cookies.
 - Actual photo/video bytes stored in Neon, in small binary chunks; authenticated media endpoints support video seeking.
 - Cross-device saved pages, with clean-tab refreshes on focus and every 30 seconds while visible.
 - Backups that include uploaded media, safe restore confirmations, unsaved-draft protection, and real save-error handling.
@@ -26,27 +26,26 @@ The animation toggle stops decorative effects and page transitions. The app also
 
 ## Deploy
 
-**Follow [DEPLOYMENT.md](DEPLOYMENT.md)** for the Neon migration, Cloudflare Pages setup, and production checklist.
+**Follow [DEPLOYMENT.md](DEPLOYMENT.md)** for Cloudflare Pages setup and the production checklist.
 
-Required **server-only** runtime secrets:
+The **only required server-side setting** is `DATABASE_URL`, your Neon PostgreSQL connection string. Add it as an encrypted Cloudflare Pages runtime secret in the correct Production/Preview environment, then redeploy. Never use a `VITE_*` variable or put the URL in source control, browser code, or chat.
 
-- `DATABASE_URL` — Neon PostgreSQL connection string.
-- `SCRAPBOOK_PASSWORD` — shared password, at least 12 characters.
-- `SESSION_SECRET` — random signing secret, at least 32 characters.
+Cloudflare Pages settings: **build `npm ci && npm run build`, output `dist`, repository root, Node 22.22.3**. Do not leave the build command empty. Deploy the root `functions/` directory too; this is not a static-only website.
 
-Do **not** put these in a `VITE_*` variable, the browser bundle, source control, or chat.
+The first API request safely creates the required tables and an **empty scrapbook** if needed, without replacing existing pages or media. A random session-signing key is generated automatically and kept in Neon. No external password or session-secret configuration is required.
 
-Cloudflare Pages settings: **build `npm run build`, output `dist`, repository root, Node 22.22.3**. Deploy the root `functions/` directory too; this is not a static-only website. `wrangler.toml`, API routing, cache/security headers, migration scripts, and a CI check workflow are included.
+### First login
 
-```sh
-npm ci
-cp .env.example .env    # Set DATABASE_URL locally; .env is ignored.
-npm run db:migrate
-npm run pages:build    # Frontend + Functions compilation check.
-# Configure the three runtime secrets in Cloudflare Pages, then deploy.
-```
+1. Open your deployed website and use the temporary password **`GeloAyan-FirstLogin!`**.
+2. The website requires a **new, private password of at least 12 characters**, entered twice, before you can view or edit any pages or media.
+3. Keep your new password in a password manager and share it privately with each other. The starter password stops working after setup.
+4. To change it later, open **Backups & storage → Change password** and enter the current password. No redeploy is needed; other devices must sign in with the new password.
 
-No database or cloud account is provisioned by cloning the repository. The app fails visibly if its deployed API or runtime secrets are missing; it never saves memories to browser storage, including during development.
+**The starter password is public, not a secret. Complete first-login setup immediately and before sharing the URL or adding private content. Anyone who knows the URL could claim an unconfigured site first.**
+
+Upgrades with an existing `SCRAPBOOK_PASSWORD` setting import that password once instead of the starter, then require choosing a website-managed password. After that, the old environment variable is ignored and can be removed. `SESSION_SECRET` is no longer used. Redeploys never reset a chosen database password.
+
+No database or cloud account is provisioned by cloning the repository. The app fails visibly if the deployed API, database setting, or database connection is unavailable; it never saves memories to browser storage.
 
 ## Develop locally
 
@@ -54,15 +53,20 @@ Requires Node **22.17+**; `.nvmrc` pins 22.22.3. Development uses the **same Pag
 
 ```sh
 npm ci
-cp .env.example .env          # Set the development DATABASE_URL; used for migrations.
-cp .dev.vars.example .dev.vars # Set the same URL plus the password and session secret.
-npm run db:migrate
+cp .dev.vars.example .dev.vars # Set only a DEVELOPMENT DATABASE_URL; this file is ignored.
 npm run dev
 ```
 
-`npm run dev` (also available as `npm run pages:dev`) builds the frontend and runs Cloudflare Pages with its Functions on **0.0.0.0:5173**. Restart it to rebuild after source changes. Open the site and unlock with your development password. Both dotenv files are Git-ignored; never put secrets in `VITE_*` variables.
+`npm run dev` (also available as `npm run pages:dev`) builds the frontend and runs Cloudflare Pages with its Functions on **0.0.0.0:5173**. Restart it to rebuild after source changes. On a new development database, use the same first-login setup above. Use separate development/preview and production databases.
 
-Use separate development/preview and production databases. Without the API/runtime secrets/migration, the app shows a setup error instead of pretending to save locally. Only sound and animation preferences use localStorage; authentication uses an HttpOnly session cookie. Memories, stories, and uploaded media go through the authenticated Neon API.
+Table creation is automatic on first use. For an operator-managed migration before startup, the optional versioned runner remains available:
+
+```sh
+cp .env.example .env # Set DATABASE_URL locally; this file is ignored.
+npm run db:migrate
+```
+
+Only sound and animation preferences use localStorage; authentication uses an HttpOnly session cookie. Memories, stories, uploaded media, and the hashed shared login live in Neon. A missing API never falls back to browser persistence.
 
 Both users who unlock the same deployed URL share its database; this is not a realtime collaborative editor or end-to-end encrypted service. Backups exported from an earlier browser-only version can still be restored through **Backups & storage**. Existing browser data is not read, erased, or automatically published.
 
@@ -87,12 +91,12 @@ npm run test:e2e
 
 On Linux x64 where the browser CDN is inaccessible, `npm run test:portable` uses the browser installed through npm instead.
 
-Tests cover the actual API handlers and PostgreSQL-compatible SQL through PGlite, plus desktop/mobile browser flows using the same cloud API. All browser suites replace only the Neon transport with an in-process database; they do **not** claim to verify a live Neon account. Coverage includes authentication/CSRF/rate limits, binary uploads and ranges, persistence, cross-device reads, complete backups, session-expiry draft recovery, failures, rejection of HTML/missing/non-Neon APIs, independence from IndexedDB, accessibility checks, and hero non-overlap at eleven widths from 320 to 1440 pixels. Dedicated motion-enabled tests also cover heart effects, persisted opt-in audio, video/background silence, live reduced-motion changes, blocked audio/preferences, and failure-safe celebrations.
+Tests cover the actual API handlers and PostgreSQL-compatible SQL through PGlite, plus desktop/mobile browser flows using the same cloud API. All browser suites replace only the Neon transport with an in-process database; they do **not** claim to verify a live Neon account. Coverage includes automatic/idempotent schema setup, legacy upgrades, mandatory first-login password changes, concurrent setup claims, password rotation/session revocation, authentication/CSRF/rate limits, binary uploads and ranges, persistence, cross-device reads, complete backups, session-expiry draft recovery, failures, rejection of HTML/missing/non-Neon APIs, independence from IndexedDB, accessibility checks, and hero non-overlap at eleven widths from 320 to 1440 pixels. Dedicated motion-enabled tests also cover heart effects, persisted opt-in audio, video/background silence, live reduced-motion changes, blocked audio/preferences, and failure-safe celebrations.
 
 ## Layout
 
 ```text
-src/components/   Screens, polaroids, media previews, unlock/backup dialogs
+src/components/   Screens, polaroids, media previews, login/password/backup dialogs
 src/lib/          Storage/API adapters, shared validation, motion preferences, UI sound engine
 server/           Authentication, Neon connection, API handlers, streaming media
 functions/api/    Cloudflare Pages catch-all API entry point

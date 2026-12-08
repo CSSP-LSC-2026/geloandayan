@@ -1,26 +1,16 @@
 # Deploy to Cloudflare Pages with Neon
 
-The production app consists of **Vite static assets + Cloudflare Pages Functions + Neon PostgreSQL**. Uploads, not just their captions, are stored in Neon. No R2 bucket, separate API server, or public database endpoint in browser code is needed.
+The app consists of **Vite static assets + Cloudflare Pages Functions + Neon PostgreSQL**. Photos/videos, pages, and the website-managed login all live in Neon. The **only required runtime secret is `DATABASE_URL`**. No R2 bucket, separate API server, password environment variable, or manually supplied session key is needed.
 
 ## 1. Create the Neon database
 
 1. Create a Neon project/database. Choose a region close to your users/edge traffic.
-2. Copy its PostgreSQL connection string. Use the pooled endpoint for the runtime and keep `sslmode=require`. A direct connection also works for the migration.
-3. In your local checkout:
+2. Copy its PostgreSQL connection string. Use the pooled endpoint for the runtime and keep `sslmode=require`.
+3. Keep the connection string private. Never paste it into source code, chat, `wrangler.toml`, or a `VITE_*` variable.
 
-   ```sh
-   npm ci
-   cp .env.example .env
-   ```
+The app initializes its tables automatically on the first API request. Initialization is transactional, takes a PostgreSQL advisory lock, and uses create-if-missing/insert-if-missing operations. It starts with an **empty** scrapbook, preserves existing pages/media, and does not read or publish old browser data. The database role needs permission to create the tables on first use and read/write them afterward.
 
-4. Set `DATABASE_URL` in that **local, Git-ignored** `.env` file. Never paste credentials into source code, chat, `wrangler.toml`, or a `VITE_*` variable.
-5. Run:
-
-   ```sh
-   npm run db:migrate
-   ```
-
-The migration creates the shared scrapbook, media/chunk tables, and login-attempt limiter. It starts with an **empty** scrapbook and does not insert sample pages or copy any browser data. The migration runner is transactional, locks concurrent migration runs, tracks applied migrations, and can safely be rerun. Back up your database before future schema changes.
+An optional operator-managed migration runner is still available; see below. Neither method provisions a Neon account or database for you.
 
 ## 2. Configure a Cloudflare Pages project
 
@@ -28,55 +18,48 @@ Use **Pages**, not a static-only file upload or a Workers-only project.
 
 For Git integration, connect this repository in the Cloudflare dashboard and choose the branch you intend to deploy. Use:
 
-| Setting                | Value                               |
-| ---------------------- | ----------------------------------- |
-| Framework preset       | Vite                                |
-| Root directory         | Repository root                     |
-| Build command          | `npm run build`                     |
-| Build output directory | `dist`                              |
-| Node version           | `22.22.3` (also pinned in `.nvmrc`) |
+| Setting                | Value                                   |
+| ---------------------- | --------------------------------------- |
+| Framework preset       | Vite (or None with the command below)   |
+| Root directory         | Repository root / leave the field blank |
+| Build command          | `npm ci && npm run build`               |
+| Build output directory | `dist`                                  |
+| Node version           | `22.22.3` (also pinned in `.nvmrc`)     |
 
-The repository’s `functions/` directory must be present at deployment time. Cloudflare compiles it automatically. The checked-in `wrangler.toml` supplies the Pages output path and `nodejs_compat` flag. `public/_routes.json` routes `/api/*` to Functions while keeping images, fonts, and the frontend on the static CDN.
+**Do not leave the build command empty.** A log that says “No build command specified” has not installed/built the application and can fail resolving `@neondatabase/serverless`. After saving the setting, the next log should show the command above. Do not mark the Neon driver as external.
 
-The default Wrangler project name is `gelo-ayan-scrapbook`. If your Pages project has another name, update `name` in `wrangler.toml`, or pass `--project-name` when using the deployment command.
+The repository’s root `functions/` directory must be present at deployment time. Cloudflare compiles it automatically. The checked-in `wrangler.toml` supplies the Pages output path and `nodejs_compat` flag. `public/_routes.json` routes `/api/*` to Functions while keeping images, fonts, and the frontend on the static CDN.
 
-### Required runtime secrets
+The default Wrangler project name is `gelo-ayan-scrapbook`. If your Pages project has another name, update `name` in `wrangler.toml`, or pass `--project-name` to deployment commands.
 
-In the Pages project’s **Settings → Variables and Secrets**, add these as **encrypted secrets**, then deploy/redeploy:
+### The single required runtime secret
 
-| Secret               | What to enter                                                    |
-| -------------------- | ---------------------------------------------------------------- |
-| `DATABASE_URL`       | Your Neon PostgreSQL connection string, including TLS settings   |
-| `SCRAPBOOK_PASSWORD` | A strong shared password, **at least 12 characters**             |
-| `SESSION_SECRET`     | An independent random signing secret, **at least 32 characters** |
+In the Pages project’s **Settings → Variables and Secrets**, add:
 
-Generate a signing secret locally, for example:
+| Name           | Type             | Value                                                       |
+| -------------- | ---------------- | ----------------------------------------------------------- |
+| `DATABASE_URL` | Secret/encrypted | Your Neon PostgreSQL connection URL, including TLS settings |
 
-```sh
-node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"
-```
+Save it for the environment you are deploying, then **redeploy**. Tapping “Try again” on an already-deployed website does not apply changes to deployment bindings.
 
-Store that value in the dashboard, not in a tracked file. Use a password manager to create/store the shared password. Share it with Gelo/Ayan privately.
-
-Alternatively, from your own authenticated terminal, Wrangler can prompt for each secret without putting its value in shell history:
+Alternatively, from your own authenticated terminal, Wrangler can prompt for the value without putting it in shell history:
 
 ```sh
 npx wrangler pages secret put DATABASE_URL --project-name gelo-ayan-scrapbook
-npx wrangler pages secret put SCRAPBOOK_PASSWORD --project-name gelo-ayan-scrapbook
-npx wrangler pages secret put SESSION_SECRET --project-name gelo-ayan-scrapbook
 ```
 
-Set runtime secrets for **Production and Preview separately**. Use a separate Neon branch/database and different passwords for previews so test uploads, deletions, and backup restores cannot modify the production scrapbook. Run the migration against each database you actually use. Do not assume changing secrets updates an existing deployment; redeploy afterward.
+Set **Production and Preview separately**. Use separate Neon branches/databases for development/previews so test uploads, password changes, deletions, and restores cannot modify the production scrapbook. Each separate database gets its own first-login setup.
 
-There are **no required `VITE_*` secrets**. Everything the browser needs goes through relative `/api/…` URLs.
+There are **no required `VITE_*` secrets**. The browser uses relative `/api/…` URLs. The password and session key are stored server-side in Neon, not bundled into public frontend code.
 
 ## 3. Build and deploy
 
-With Git integration, push the changes to your configured deployment branch through your normal review process. Pages runs the build and deploys both static assets and Functions.
+With Git integration, merge/push the changes to your configured deployment branch through your normal review process. Pages runs the build and deploys both static assets and Functions.
 
 For a manual CLI deployment, from the **repository root** on your own authenticated machine:
 
 ```sh
+npm ci
 npx wrangler login
 npm run pages:build  # checks TypeScript, Vite assets, and the Functions bundle
 npm run deploy
@@ -84,72 +67,106 @@ npm run deploy
 
 You can pass a project override with `npm run deploy -- --project-name your-pages-project`.
 
-`npm run deploy` invokes `wrangler pages deploy dist`, which includes the root `functions/` directory. **Do not deploy only `dist/` using the dashboard’s static drag-and-drop uploader**: that does not supply this API. Deploying just the static files to another host will correctly show a setup error rather than pretending to save locally.
+`npm run deploy` invokes `wrangler pages deploy dist`, which includes the root `functions/` directory. **Do not deploy only `dist/` using the dashboard’s static drag-and-drop uploader**: that does not supply this API. A static-only deployment correctly shows a setup error instead of pretending to save locally.
 
-## 4. Verify the live site
+## 4. First login: choose your private website password
 
-1. Open the HTTPS Pages URL. It should show **Unlock our scrapbook**. There is no local/demo storage mode.
-2. Before unlocking, `/api/session` should return JSON with `storage: "neon"` and `authenticated: false`. `/api/scrapbook` and all `/api/media/*` endpoints should refuse unauthenticated access.
-3. Unlock with the shared password. The footer should say **Saved to Neon**.
-4. Upload a small photo and a short MP4; open both and seek within the video.
-5. Write today’s story. Open the same URL in another browser/device, unlock, and confirm the saved pages appear there. The open site refreshes when a clean tab regains focus and every 30 seconds while visible; it is not a realtime collaborative editor.
-6. Download a backup and keep it somewhere safe. It should embed uploaded files as data URLs, not merely contain temporary browser links.
-7. Use the header’s lock icon when finished on a shared device.
+1. Open the HTTPS Pages URL and enter the temporary starter password:
+
+   ```text
+   GeloAyan-FirstLogin!
+   ```
+
+2. The website shows **Choose our password**. Enter a new, private password of **at least 12 characters**, then confirm it.
+3. Select **Save password & open scrapbook**. Your chosen password is salted/hashed before storage; no plaintext password is saved. The session-signing key is generated automatically using cryptographic randomness and kept in Neon.
+4. Save the password in a password manager and share it only with each other. There is one shared login, not separate accounts or an email-based recovery service.
+
+**Important: the starter password is public and predictable. Complete setup immediately, before sharing the URL or adding private content. Anyone who finds an unconfigured site could claim it first.** Knowing the starter only opens the password-change step; pages, backups, and all uploaded media remain inaccessible until a private password has been set. The starter stops working after that change and cannot be selected again.
+
+### Change the password later
+
+Open the website’s **Backups & storage → Change password**. Enter the current password and the new password twice. No Cloudflare variable changes or redeploy are needed. The current device receives a fresh session; all other sessions, including old starter sessions, become invalid. Other devices must sign in with the new password. Saved pages, media, and open drafts are not replaced by a password change.
+
+### Upgrade an older deployment
+
+- Existing pages and media are preserved. The app adds the login table automatically if it is missing.
+- If a valid legacy `SCRAPBOOK_PASSWORD` variable is still present on the first upgraded request, that password is imported once as a hash **instead of** the starter. Sign in with it, then choose a website-managed password.
+- After a login row exists, that variable is ignored. You may remove it; changing or re-adding it never resets the chosen database password.
+- `SESSION_SECRET` is no longer used and can be removed. The signing key is now generated and stored in the database.
+- Existing cookies from the older authentication implementation expire logically on upgrade; sign in again. Later redeploys preserve the database password and signing key.
+
+## 5. Verify the live site
+
+1. Before unlocking, `/api/session` should return JSON with `storage: "neon"`, `authenticated: false`, and `passwordChangeRequired: false`. `/api/scrapbook` and `/api/media/*` must refuse unauthenticated access.
+2. On first login, the session should report `passwordChangeRequired: true`, and page/media APIs should return `403` until setup finishes. Reloading must not bypass this step.
+3. After setup, the footer should say **Saved to Neon**. Upload a small photo and a short MP4; open both and seek within the video.
+4. Write today’s story. Open the same URL in another browser/device and sign in with your new password. Confirm saved pages appear there. Clean tabs refresh on focus and every 30 seconds while visible; this is not a realtime collaborative editor.
+5. Download a backup and keep it somewhere safe. It should embed uploaded bytes, not temporary browser links. Login credentials are not included in scrapbook exports.
+6. Test **Change password**, confirm the other device needs the new password, and use the header’s lock icon when finished on a shared device.
 
 ## Move existing browser memories to Neon
 
-Only an explicitly imported backup is uploaded. The app no longer reads or writes the old browser scrapbook, and it never automatically publishes or erases existing browser data.
+Only an explicitly imported backup is uploaded. The app no longer reads or writes the old browser scrapbook and never automatically publishes or erases existing browser data.
 
-1. If you still have an earlier browser-only version open, download its JSON backup through **Backups & storage before updating it**. Alternatively, use a backup you already exported. The new app deliberately does not open the legacy browser database.
-2. Open the deployed site and unlock it.
-3. Open **Backups & storage → Restore from a backup** and choose that file.
-4. Confirm carefully: a restore **replaces the shared scrapbook for both people**, not just the current browser. Download a fresh cloud backup first if it already contains pages you want to keep.
+1. If an earlier browser-only version is still open, download its JSON backup through **Backups & storage before updating it**. Alternatively, use a previously exported backup. The new app deliberately does not open the legacy browser database.
+2. Open the deployed site, complete login setup, and unlock it.
+3. Open **Backups & storage → Restore from a backup** and choose the file.
+4. Confirm carefully: a restore **replaces the shared scrapbook for both people**, not just this browser. Download a fresh cloud backup first if it contains pages you want to keep.
 
-Uploaded media is copied into Neon before the shared page update is committed. If any upload fails, the existing shared pages are not replaced. A concurrent change detected during restore also stops the replacement. Unfinished uploads expire after 24 hours and are removed when another upload starts. Completed media is retained even if its page is removed, so an operator can recover it; see retention below.
+Uploaded media is copied into Neon before the shared page update is committed. If an upload fails, existing shared pages are not replaced. A concurrent change detected during restore also stops replacement. Unfinished uploads expire after 24 hours and are cleaned on the next upload. Completed media is retained even if its page is removed; see retention below.
 
-## Local development
+## Local development and optional migrations
 
-Development and production both use **Pages Functions + Neon**. There is no local database adapter, sample-page seeding, or fallback to a browser-only scrapbook.
+Development and production both use **Pages Functions + Neon**. There is no local database adapter, sample-page seeding, or browser-only fallback.
 
 ```sh
 npm ci
-cp .env.example .env
 cp .dev.vars.example .dev.vars
-# Edit the ignored files locally. Use a DEVELOPMENT Neon database, not production.
-# .env: DATABASE_URL for migrations.
-# .dev.vars: the same DATABASE_URL, SCRAPBOOK_PASSWORD, and SESSION_SECRET.
-npm run db:migrate
+# Set only DATABASE_URL in this ignored file; use a DEVELOPMENT Neon database.
 npm run dev
 ```
 
-`npm run dev` is an alias for `npm run pages:dev`: it builds the production frontend and runs it with Pages Functions on **0.0.0.0:5173**. Restart after source changes to rebuild. Use the development password to unlock. Local HTTP uses a host-only HttpOnly, SameSite cookie; the deployed HTTPS cookie also has `Secure`.
+`npm run dev` is an alias for `npm run pages:dev`: it builds the frontend and runs Pages Functions on **0.0.0.0:5173**. Restart after source changes to rebuild. A new development database uses the same starter/first-login flow. Local HTTP uses a host-only HttpOnly, SameSite cookie; deployed HTTPS cookies also have `Secure`.
 
-Missing runtime secrets, an unapplied migration, or an unavailable database produce a visible error. The app never silently switches storage. Only sound/animation preferences are saved locally; scrapbook pages and uploaded bytes require the authenticated cloud API.
+If you want to apply the tracked migrations explicitly before startup:
 
-`npm run preview` and Vite alone serve only static frontend assets; they do not run Pages Functions and will show a setup error without the API. The browser tests use Vite to deliver the frontend and intercept API requests **inside test browser contexts only**, with the real API handlers backed by PGlite. This test harness is not shipped as a runtime or exposed as a demo server.
+```sh
+cp .env.example .env # Set DATABASE_URL locally; never commit this file.
+npm run db:migrate
+```
+
+The optional runner is transactional, uses the same advisory lock as runtime setup, and tracks applied SQL files. Automatic setup records the initial migrations too, so a later CLI run skips them. Neither path replaces existing pages. Back up production before schema changes.
+
+Missing API/database configuration, unavailable storage, or insufficient database permissions produce a visible error. The app never switches storage. Only sound/animation preferences are saved in localStorage; saved scrapbook content and login state require the cloud API.
+
+`npm run preview` and Vite alone serve static frontend assets, not Pages Functions. Browser tests use Vite and intercept API requests **inside test browser contexts only**, exercising actual handlers backed by PGlite. This test database is not shipped as a runtime or exposed as a demo. It does not verify live Neon transport or your Cloudflare account.
 
 ## Storage, security, cost, and retention
 
-- **All uploaded photos/videos are actual PostgreSQL binary data**, stored as 1 MiB `BYTEA` chunks. Metadata references private `/api/media/<id>` endpoints. Range/HEAD support enables video seeking without loading an entire video into a single function response.
-- Maximum **50 MiB per file**, enforced server-side as well as in the UI. Preview/codec support depends on the browser; MP4/H.264 or WebM is recommended. A public direct HTTPS media link remains external and is not copied into Neon or made private by this site.
-- This is a **small, personal scrapbook**, not an unlimited video-hosting service. Neon storage, compute, data transfer, and Cloudflare Functions quotas apply. Video bytes count toward your database storage and PostgreSQL write-ahead logging. Review your plans/usage; large or frequent videos may require paid capacity. Chunking avoids giant per-request payloads; it does not remove provider quotas.
-- The current shared metadata document is limited to **2 MiB per save and 10,000 combined pages**, whichever is reached first. Media bytes are stored separately and do not count toward that JSON limit. Export an archive before exceeding it.
-- The server uses parameterized SQL, validates payloads, denies foreign-origin writes, and rate-limits password attempts in PostgreSQL. Session cookies are signed, HttpOnly, SameSite=Strict, and last seven days. Changing either password/signing secret and redeploying revokes prior sessions.
-- One shared password gives both people equal read/write/delete access. There are no individual accounts or per-person permissions. This is access-controlled storage, **not end-to-end encryption**; the database owner and deployment administrator can access the data.
-- The API and media responses use `private, no-store`. No personal media is deployed as a static Pages asset. Keep the database and Pages runtime secrets private.
-- Removing a page removes it from the shared scrapbook but does **not** immediately erase its completed media bytes from Neon or from downloaded/database backups. Completed media is intentionally retained. For permanent removal, an operator must remove unreferenced media from the database and manage backup retention too. Do not run a blanket media-table deletion: referenced files would be lost. Unfinished uploads older than 24 hours are automatically cleaned on the next upload; old login-limiter records can be pruned by the database owner.
-- Backups contain private memories and can be large because they embed uploads. Store them securely. Prefer your own regular database backups/PITR options too; a browser JSON export is an extra safety copy, not a replacement for database backups.
+- Uploaded photos/videos are **actual PostgreSQL binary data**, stored as 1 MiB `BYTEA` chunks. Private `/api/media/<id>` endpoints support ranges/HEAD for video seeking.
+- Maximum **50 MiB per file**, enforced on the server and UI. MP4/H.264 or WebM is recommended. Public HTTPS media links remain external; this app does not copy or privatize them.
+- This is a **small, personal scrapbook**, not an unlimited video host. Neon storage, compute, transfer, write-ahead logging, and Cloudflare Functions quotas apply. Chunking does not bypass quotas.
+- Shared metadata is limited to **2 MiB per save and 10,000 combined pages**. Uploaded bytes are separate. Export archives before reaching limits.
+- The server uses parameterized SQL, payload validation, same-origin/header checks on writes, and database-backed password-attempt limits. Passwords use PBKDF2-SHA-256 with a random 256-bit salt and 100,000 iterations (the Workers WebCrypto iteration ceiling). Signed session cookies are HttpOnly, SameSite=Strict, Secure on HTTPS, and last seven days. Password rotation changes the signing context and invalidates prior sessions.
+- One shared login gives both people equal read/write/delete access. There are no per-person permissions. This is access control, **not end-to-end encryption**; database/deployment administrators can access data. Keep the database URL, database backups, and chosen password private.
+- API/media responses use `private, no-store`. No personal uploaded media is deployed as a public static asset.
+- Removing a page does **not** immediately erase its completed media from Neon or downloaded/database backups. For permanent removal, an operator must safely remove only unreferenced media and manage backup retention. Never run a blanket media-table deletion. Old limiter records can be pruned by the database owner.
+- Exports contain private memories and embedded media, but no login credentials. Store them securely. Use regular database backups/PITR too; JSON exports are an additional safety copy, not a replacement.
 
 ## Troubleshooting
 
-| Symptom                                         | Check                                                                                                                                                                                             |
-| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| “Cloud storage isn’t configured yet”            | Set all three runtime secrets with the required lengths, then redeploy.                                                                                                                           |
-| “Database tables are missing”                   | Run `npm run db:migrate` against the exact database in the Pages runtime secret.                                                                                                                  |
-| API returns HTML or the site asks for Functions | The deployment is static-only or `/api/*` is being redirected. Deploy from the repository root, with `functions/` and `_routes.json`. Do not add a wildcard SPA redirect that overrides `/api/*`. |
-| Database unavailable                            | Check Neon project status, quotas, TLS connection string, and runtime bindings. The app keeps unsaved drafts and will not claim success.                                                          |
-| Too many password attempts                      | Wait 15 minutes; the limiter is scoped to the trusted Cloudflare client IP and stores only an HMAC of it.                                                                                         |
-| Saved pages not on another device               | Open the same deployment URL/database, unlock, and refresh. Check that you are using the intended Neon database; browser-only scrapbook storage is not supported.                                 |
-| Large video fails                               | Try a smaller MP4/WebM and check Neon/Functions quotas. The server does not bypass platform limits.                                                                                               |
+| Symptom                                             | Check                                                                                                                                                                                            |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Build cannot resolve `@neondatabase/serverless`     | Save the build command `npm ci && npm run build`, root repository, output `dist`, Node 22.22.3; start a new deployment. Do not externalize the driver.                                           |
+| “Cloud storage isn’t configured yet”                | Set `DATABASE_URL` as a runtime secret in the correct environment and redeploy. No other secret is required.                                                                                     |
+| Site still asks for three environment secrets       | It is running an older version. Deploy this updated code; editing variables alone cannot update the application.                                                                                 |
+| Starter password rejected on upgrade                | If an old `SCRAPBOOK_PASSWORD` was configured when the database login was first created, use that existing password once. If setup has already finished, use the password chosen on the website. |
+| API returns HTML / site asks for Functions          | Deploy from the repository root with `functions/` and `_routes.json`. Do not add a wildcard redirect over `/api/*`.                                                                              |
+| Database unavailable / tables missing               | Check Neon status, quotas, URL/TLS settings, database permissions, and runtime bindings. A restricted runtime role may need the optional operator migration first.                               |
+| Too many password attempts                          | Wait 15 minutes. The limiter uses the trusted Cloudflare client IP and stores only an HMAC of it, not the raw address.                                                                           |
+| Other device asks to unlock after a password change | Expected: sign in with the newly chosen password. Existing drafts remain on open pages.                                                                                                          |
+| Password-change result could not be confirmed       | A connection can fail after a database write. Keep both passwords; if asked to sign in, try the new password first, then the previous one. Do not reset or delete scrapbook data.                |
+| Saved pages missing on another device               | Use the same deployment URL/database, unlock, and refresh. Different databases are different scrapbooks.                                                                                         |
+| Large video fails                                   | Try a smaller MP4/WebM and check Neon/Functions quotas. Platform limits still apply.                                                                                                             |
 
-The repository has been designed and tested without production credentials. A live Neon connection and a live Cloudflare deployment still need to be verified after you supply your own secrets.
+The repository can be tested without production credentials. A live Neon connection and Cloudflare deployment still need to be verified using your own database URL; local/PGlite tests do not establish that your hosted setup is configured correctly.

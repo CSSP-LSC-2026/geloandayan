@@ -2,8 +2,9 @@ import { neon } from '@neondatabase/serverless'
 
 export interface Env {
   DATABASE_URL: string
-  SCRAPBOOK_PASSWORD: string
-  SESSION_SECRET: string
+  // Optional, one-time upgrade from the old environment-based login. After the
+  // database login exists this value is ignored; new deployments don't need it.
+  SCRAPBOOK_PASSWORD?: string
 }
 
 export interface Database {
@@ -23,14 +24,7 @@ export function connectDatabase(env: Env): Database {
 }
 
 export function checkConfiguration(env: Env): void {
-  if (
-    !env.DATABASE_URL ||
-    !/^postgres(?:ql)?:\/\//.test(env.DATABASE_URL) ||
-    !env.SCRAPBOOK_PASSWORD ||
-    env.SCRAPBOOK_PASSWORD.length < 12 ||
-    !env.SESSION_SECRET ||
-    env.SESSION_SECRET.length < 32
-  ) {
+  if (!env.DATABASE_URL || !/^postgres(?:ql)?:\/\//.test(env.DATABASE_URL)) {
     throw new Error('SERVER_NOT_CONFIGURED')
   }
 }

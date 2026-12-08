@@ -1,6 +1,13 @@
 import { validateBackup } from '../src/lib/validation'
 import type { ScrapbookData } from '../src/types'
-import { authenticated, login, logout } from './auth'
+import {
+  authenticated,
+  changePassword,
+  loadLoginSettings,
+  login,
+  logout,
+  sessionState,
+} from './auth'
 import { checkConfiguration, connectDatabase } from './db'
 import type { Database, Env } from './db'
 import { checkOrigin, HttpError, json, mediaUrlPattern, readJson, uuidPattern } from './http'
@@ -89,10 +96,12 @@ export async function handleApi(
     checkOrigin(request)
     const path = new URL(request.url).pathname.replace(/\/$/, '')
     const method = request.method
-    const signedIn = await authenticated(request, env)
+    const db = factory(env)
+    const settings = await loadLoginSettings(db, env)
+    const signedIn = await authenticated(request, settings)
     if (path === '/api/session') {
-      if (method === 'GET') return json({ storage: 'neon', authenticated: signedIn })
-      if (method === 'POST') return await login(request, env, factory(env))
+      if (method === 'GET') return json(sessionState(signedIn, settings))
+      if (method === 'POST') return await login(request, settings, db)
       if (method === 'DELETE') return logout(request)
       throw new HttpError(405, 'This method is not supported.')
     }
@@ -101,7 +110,18 @@ export async function handleApi(
         401,
         'Please unlock the scrapbook to continue. Your unsaved page is still here.',
       )
-    const db = factory(env)
+    if (path === '/api/password') {
+      if (method === 'POST') return await changePassword(request, settings, db)
+      throw new HttpError(405, 'This method is not supported.')
+    }
+    if (settings.password_change_required)
+      return json(
+        {
+          code: 'PASSWORD_CHANGE_REQUIRED',
+          error: 'Choose your own private password before opening the scrapbook.',
+        },
+        403,
+      )
     if (path === '/api/scrapbook') {
       if (method === 'GET') return await readState(db)
       if (method === 'PUT') return await writeState(request, db)
@@ -127,7 +147,7 @@ export async function handleApi(
       return json(
         {
           error:
-            'Cloud storage isn’t configured yet. Set the DATABASE_URL, SCRAPBOOK_PASSWORD (at least 12 characters), and SESSION_SECRET (at least 32 characters) server secrets, then redeploy.',
+            'Cloud storage isn’t configured yet. Set the DATABASE_URL server secret in Cloudflare Pages, then redeploy. Your website password is set on the login screen.',
         },
         503,
       )
@@ -148,7 +168,9 @@ export async function handleApi(
     return json(
       {
         error:
-          'Cloud storage is temporarily unavailable. Nothing was saved. Keep this page open and try again.',
+          new URL(request.url).pathname === '/api/password'
+            ? 'We couldn’t confirm your password change. If you need to sign in again, try the new password first, then the previous one. Your saved pages are unchanged.'
+            : 'Cloud storage is temporarily unavailable. Nothing was saved. Keep this page open and try again.',
       },
       503,
     )

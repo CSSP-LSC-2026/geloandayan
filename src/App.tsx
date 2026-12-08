@@ -40,7 +40,7 @@ export default function App() {
   const [tab, setTab] = useState<Tab>('home')
   const [data, setData] = useState<ScrapbookData | null>(null)
   const [loadError, setLoadError] = useState('')
-  const [locked, setLocked] = useState(false)
+  const [locked, setLocked] = useState<'login' | 'change-password' | null>(null)
   const [saving, setSaving] = useState(false)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [backupOpen, setBackupOpen] = useState(false)
@@ -50,7 +50,10 @@ export default function App() {
 
   useEffect(() => {
     let active = true
-    const lock = () => setLocked(true)
+    const lock = (event: Event) => {
+      const detail = (event as CustomEvent<{ passwordChangeRequired?: boolean }>).detail
+      setLocked(detail?.passwordChangeRequired ? 'change-password' : 'login')
+    }
     window.addEventListener('scrapbook:locked', lock)
     readScrapbook()
       .then((d) => {
@@ -58,7 +61,9 @@ export default function App() {
       })
       .catch((e) => {
         if (active) {
-          if (e instanceof ApiError && e.status === 401) setLocked(true)
+          if (e instanceof ApiError && e.status === 401) setLocked('login')
+          else if (e instanceof ApiError && e.code === 'PASSWORD_CHANGE_REQUIRED')
+            setLocked('change-password')
           else setLoadError(storageError(e))
         }
       })
@@ -86,14 +91,16 @@ export default function App() {
 
   const unlock = () => {
     play('page')
-    setLocked(false)
+    setLocked(null)
     window.dispatchEvent(new Event('scrapbook:unlocked'))
     if (!data) {
       setLoadError('')
       readScrapbook()
         .then(setData)
         .catch((error) => {
-          if (error instanceof ApiError && error.status === 401) setLocked(true)
+          if (error instanceof ApiError && error.status === 401) setLocked('login')
+          else if (error instanceof ApiError && error.code === 'PASSWORD_CHANGE_REQUIRED')
+            setLocked('change-password')
           else setLoadError(storageError(error))
         })
     }
@@ -113,7 +120,13 @@ export default function App() {
         const next = await readScrapbook()
         if (active) setData(next)
       } catch (error) {
-        if (active && !(error instanceof ApiError && error.status === 401))
+        if (
+          active &&
+          !(
+            error instanceof ApiError &&
+            (error.status === 401 || error.code === 'PASSWORD_CHANGE_REQUIRED')
+          )
+        )
           setNotice({ text: storageError(error), error: true })
       } finally {
         inFlight = false
@@ -222,7 +235,12 @@ export default function App() {
     return (
       <div className="flex min-h-screen items-center justify-center p-5">
         <div className="paper-card w-full max-w-md">
-          <UnlockScrapbook onUnlock={unlock} />
+          <UnlockScrapbook
+            key={locked}
+            onUnlock={unlock}
+            requirePasswordChange={locked === 'change-password'}
+            onRequirePasswordChange={() => setLocked('change-password')}
+          />
         </div>
       </div>
     )
@@ -454,7 +472,13 @@ export default function App() {
         />
         {locked && (
           <Modal open dismissible={false} titleId="unlock-title" onClose={() => {}}>
-            <UnlockScrapbook expired onUnlock={unlock} />
+            <UnlockScrapbook
+              key={locked}
+              expired
+              onUnlock={unlock}
+              requirePasswordChange={locked === 'change-password'}
+              onRequirePasswordChange={() => setLocked('change-password')}
+            />
           </Modal>
         )}
         {backupOpen && (

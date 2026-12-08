@@ -1,41 +1,72 @@
 import { PGlite } from '@electric-sql/pglite'
 import { expect } from '@playwright/test'
 import type { BrowserContext, Page } from '@playwright/test'
-import { readFile } from 'node:fs/promises'
+import { readFile, readdir } from 'node:fs/promises'
 import { handleApi } from '../../server/app'
+import { STARTER_PASSWORD } from '../../server/auth'
 import type { Database, Env } from '../../server/db'
 import type { ScrapbookData } from '../../src/types'
 
-// Test-only credentials and SQL transport. The app itself always uses /api.
+// Test-only password and SQL transport. The app itself always uses /api.
 // We exercise real auth, validation, uploads, and persistence handlers without
 // connecting to or modifying any development/production Neon database.
 export const TEST_ENV: Env = {
   DATABASE_URL: 'postgresql://test@local.invalid/scrapbook',
-  SCRAPBOOK_PASSWORD: 'browser-test-password-only',
-  SESSION_SECRET: 'browser-test-signing-secret-only-1234567890',
 }
+export const TEST_PASSWORD = 'browser-test-password-only'
 export interface TestCloud {
   db: Database
-  reset: (data?: ScrapbookData) => Promise<void>
+  reset: (data?: ScrapbookData, options?: { firstLogin?: boolean }) => Promise<void>
   attach: (context: BrowserContext) => Promise<void>
   close: () => Promise<void>
 }
 export async function createTestCloud(): Promise<TestCloud> {
   const pg = new PGlite()
-  await pg.exec(
-    await readFile(new URL('../../migrations/001_initial.sql', import.meta.url), 'utf8'),
-  )
+  const migrations = new URL('../../migrations/', import.meta.url)
+  for (const name of (await readdir(migrations)).filter((name) => name.endsWith('.sql')).sort())
+    await pg.exec(await readFile(new URL(name, migrations), 'utf8'))
   const db: Database = {
     query: async <T extends Record<string, unknown>>(text: string, params: unknown[] = []) =>
       (await pg.query<T>(text, params)).rows,
   }
   return {
     db,
-    reset: async (data = { version: 2, memories: [], stories: [] }) => {
-      await pg.exec('TRUNCATE scrapbook_media CASCADE; TRUNCATE scrapbook_login_attempts;')
+    reset: async (data = { version: 2, memories: [], stories: [] }, options = {}) => {
+      await pg.exec(
+        'TRUNCATE scrapbook_media CASCADE; TRUNCATE scrapbook_login_attempts; TRUNCATE scrapbook_auth;',
+      )
       await db.query('UPDATE scrapbook_state SET revision = 0, document = $1::jsonb WHERE id = 1', [
         JSON.stringify(data),
       ])
+      if (!options.firstLogin) {
+        // Most suites begin after first-run setup. The dedicated login suite
+        // exercises the starter and mandatory password change in the browser.
+        const url = 'https://test-setup.invalid'
+        const login = await handleApi(
+          new Request(`${url}/api/session`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-Scrapbook-Request': '1' },
+            body: JSON.stringify({ password: STARTER_PASSWORD }),
+          }),
+          TEST_ENV,
+          () => db,
+        )
+        if (login.status !== 200) throw new Error('Test login setup failed')
+        const changed = await handleApi(
+          new Request(`${url}/api/password`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-Scrapbook-Request': '1',
+              Cookie: login.headers.get('set-cookie')!.split(';')[0],
+            },
+            body: JSON.stringify({ newPassword: TEST_PASSWORD }),
+          }),
+          TEST_ENV,
+          () => db,
+        )
+        if (changed.status !== 200) throw new Error('Test password setup failed')
+      }
     },
     attach: async (context) => {
       await context.route('**/api/**', async (route) => {
@@ -62,8 +93,8 @@ export async function createTestCloud(): Promise<TestCloud> {
   }
 }
 
-export async function unlock(page: Page): Promise<void> {
-  await page.getByLabel('Our scrapbook password', { exact: true }).fill(TEST_ENV.SCRAPBOOK_PASSWORD)
+export async function unlock(page: Page, password = TEST_PASSWORD): Promise<void> {
+  await page.getByLabel('Our scrapbook password', { exact: true }).fill(password)
   await page.getByRole('button', { name: 'Unlock our scrapbook', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Gelo & Ayan', exact: true })).toBeVisible()
 }

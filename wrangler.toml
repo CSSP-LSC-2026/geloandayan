@@ -1,0 +1,10 @@
+name = "gelo-ayan-scrapbook"
+pages_build_output_dir = "./dist"
+compatibility_date = "2026-12-08"
+compatibility_flags = ["nodejs_compat"]
+
+# Set these as encrypted Cloudflare Pages runtime secrets, NOT VITE_* variables:
+# DATABASE_URL       Neon pooled PostgreSQL connection string (sslmode=require)
+# SCRAPBOOK_PASSWORD Shared private password (at least 12 characters)
+# SESSION_SECRET     Random signing secret (at least 32 characters)
+# Do not put real values in this file or in the repository.

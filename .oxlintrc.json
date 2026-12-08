@@ -1,0 +1,9 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "react", "jsx-a11y"],
+  "categories": { "correctness": "warn" },
+  "rules": {
+    "react/rules-of-hooks": "error"
+  },
+  "ignorePatterns": ["dist/**", "test-results/**", "playwright-report/**", ".wrangler/**"]
+}

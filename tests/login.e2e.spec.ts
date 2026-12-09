@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 import { STARTER_PASSWORD } from '../server/auth'
-import { createTestCloud, TEST_PASSWORD, unlock } from './helpers/cloud'
+import { choosePersonOnOpen, createTestCloud, TEST_PASSWORD, unlock } from './helpers/cloud'
 import type { TestCloud } from './helpers/cloud'
 
 let backend: TestCloud
@@ -26,7 +26,8 @@ test.beforeAll(async () => {
 test.afterAll(async () => {
   await backend.close()
 })
-test.beforeEach(async ({ context }) => {
+test.beforeEach(async ({ context, page }) => {
+  await choosePersonOnOpen(page)
   await backend.reset(undefined, { firstLogin: true })
   await backend.attach(context)
 })

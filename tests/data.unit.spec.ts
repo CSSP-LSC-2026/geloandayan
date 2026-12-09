@@ -52,6 +52,8 @@ test('backup validator accepts real pages and rejects malformed, duplicate, or u
   expect(() => validateBackup(duplicate)).toThrow('valid')
   const duplicateDay = backup()
   duplicateDay.stories.push({ ...duplicateDay.stories[0], id: 'another-story' })
+  expect(validateBackup(duplicateDay).stories).toHaveLength(2)
+  duplicateDay.stories.push(duplicateDay.stories[0])
   expect(() => validateBackup(duplicateDay)).toThrow('valid')
   const invalidDate = backup()
   invalidDate.memories[0].date = '2026-02-31'

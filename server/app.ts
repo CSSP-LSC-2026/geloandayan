@@ -72,9 +72,15 @@ async function writeState(request: Request, db: Database): Promise<Response> {
         'Some uploaded media is missing. Restore a backup that includes the original media, or upload the files again.',
       )
   }
+  // An older open tab/backup does not know about profiles. Omission must not
+  // erase personal details; an explicitly supplied profiles section still restores it.
   const [row] = await db.query<StateRow>(
     `
-    UPDATE scrapbook_state SET document = $1::jsonb, revision = revision + 1, updated_at = now()
+    UPDATE scrapbook_state SET document = CASE
+      WHEN NOT ($1::jsonb ? 'profiles') AND (document ? 'profiles')
+        THEN $1::jsonb || jsonb_build_object('profiles', document->'profiles')
+      ELSE $1::jsonb END,
+      revision = revision + 1, updated_at = now()
     WHERE id = 1 AND revision = $2::bigint RETURNING revision::text, document`,
     [JSON.stringify(data), input.revision],
   )

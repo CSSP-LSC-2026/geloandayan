@@ -16,6 +16,7 @@ import { feedbackPoint, useDelight } from '../lib/delight'
 import { formatDate, promptForDate } from '../lib/prompts'
 import { monthlyEdition } from '../lib/edition'
 import { useToday } from '../lib/useToday'
+import { compareStories } from '../lib/story-threads'
 import type { DayStory, Memory, Tab } from '../types'
 import PolaroidCard from './PolaroidCard'
 import StoryKindBadge from './StoryKindBadge'
@@ -108,7 +109,8 @@ export default function HomePage({
     setNoteIndex((index) => (index + 1) % LITTLE_NOTES.length)
     celebrate('love', feedbackPoint(element))
   }
-  const todayStory = stories.find((s) => s.date === today)
+  const todayStories = stories.filter((s) => s.date === today).sort(compareStories)
+  const todayStory = todayStories.at(-1)
   const photos = memories.filter((m) => m.type === 'photo')
   const ownPhotos = photos.filter((m) => !m.example).sort((a, b) => b.date.localeCompare(a.date))
   const featured = [...memories].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 3)
@@ -281,7 +283,11 @@ export default function HomePage({
             onClick={() => (todayStory ? onNavigate('story') : onWriteStory())}
             className="mt-4 flex min-h-10 items-center gap-2 text-xs font-bold text-rose"
           >
-            {todayStory ? 'Read today’s story' : 'Write today’s little story'}
+            {todayStories.length > 1
+              ? `Read today’s thread · ${todayStories.length} entries`
+              : todayStory
+                ? 'Read today’s story'
+                : 'Write today’s little story'}
             <ArrowRight size={15} aria-hidden="true" />
           </button>
         </section>

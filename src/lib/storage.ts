@@ -98,7 +98,7 @@ function changedElsewhere(
   latest: ScrapbookData,
 ): boolean {
   for (const kind of ['memories', 'stories'] as const) {
-    const id = (entry: { id: string; date: string }) => (kind === 'stories' ? entry.date : entry.id)
+    const id = (entry: { id: string }) => entry.id
     const before = new Map(base[kind].map((entry) => [id(entry), JSON.stringify(entry)]))
     const after = new Map(desired[kind].map((entry) => [id(entry), JSON.stringify(entry)]))
     const current = new Map(latest[kind].map((entry) => [id(entry), JSON.stringify(entry)]))
@@ -110,6 +110,12 @@ function changedElsewhere(
       )
         return true
     }
+  }
+  for (const person of ['Gelo', 'Ayan'] as const) {
+    const before = JSON.stringify(base.profiles?.[person])
+    const after = JSON.stringify(desired.profiles?.[person])
+    const current = JSON.stringify(latest.profiles?.[person])
+    if (before !== after && current !== before && current !== after) return true
   }
   return false
 }

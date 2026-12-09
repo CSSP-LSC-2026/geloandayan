@@ -1,6 +1,7 @@
-import type { DayStory, Memory, ScrapbookData } from '../types'
+import type { DayStory, Memory, PersonProfile, ScrapbookData } from '../types'
 import { isDateString } from './prompts'
 import { isStoryCategory } from './story-kinds'
+import { PEOPLE, PROFILE_STICKERS, PROFILE_THEMES } from './profiles'
 
 export const MAX_FILE_SIZE = 50 * 1024 * 1024
 export const LARGE_BACKUP_SIZE = 250 * 1024 * 1024
@@ -98,6 +99,43 @@ export function validStory(v: unknown): v is DayStory {
   )
 }
 
+export function validProfile(v: unknown): v is PersonProfile {
+  if (!isObject(v)) return false
+  const list = (value: unknown, count: number) =>
+    Array.isArray(value) &&
+    value.length <= count &&
+    value.every((item) => isText(item, 160) && Boolean(item.trim()))
+  return (
+    isText(v.nickname, 80) &&
+    isText(v.pronouns, 60) &&
+    (v.birthday === '' || isDateString(v.birthday)) &&
+    (v.age === null ||
+      (typeof v.age === 'number' && Number.isInteger(v.age) && v.age >= 0 && v.age <= 150)) &&
+    isText(v.location, 160) &&
+    isText(v.about, 2000) &&
+    list(v.favoriteMovies, 20) &&
+    list(v.favoriteSongs, 20) &&
+    list(v.favoriteFoods, 20) &&
+    list(v.hobbies, 20) &&
+    isText(v.favoriteColor, 80) &&
+    isText(v.loveLanguage, 160) &&
+    isText(v.funFacts, 1500) &&
+    isText(v.littleWish, 500) &&
+    PROFILE_STICKERS.some((sticker) => sticker === v.avatar) &&
+    PROFILE_THEMES.some((theme) => theme === v.theme) &&
+    isText(v.updatedAt, 100)
+  )
+}
+
+function validProfiles(value: unknown): boolean {
+  return (
+    isObject(value) &&
+    Object.entries(value).every(
+      ([person, profile]) => PEOPLE.some((name) => name === person) && validProfile(profile),
+    )
+  )
+}
+
 export function validateBackup(value: unknown): ScrapbookData {
   if (
     !isObject(value) ||
@@ -107,12 +145,19 @@ export function validateBackup(value: unknown): ScrapbookData {
     !value.memories.every(validMemory) ||
     !value.stories.every(validStory) ||
     new Set(value.memories.map((m) => m.id)).size !== value.memories.length ||
-    new Set(value.stories.map((s) => s.date)).size !== value.stories.length ||
-    new Set(value.stories.map((s) => s.id)).size !== value.stories.length
+    new Set(value.stories.map((s) => s.id)).size !== value.stories.length ||
+    (value.profiles !== undefined && !validProfiles(value.profiles))
   ) {
     throw new Error(
       'That isn’t a valid Gelo & Ayan scrapbook backup. Please choose an unedited .json backup from this website.',
     )
   }
-  return { version: 2, memories: value.memories, stories: value.stories }
+  return {
+    version: 2,
+    memories: value.memories,
+    stories: value.stories,
+    ...(value.profiles === undefined
+      ? {}
+      : { profiles: value.profiles as ScrapbookData['profiles'] }),
+  }
 }

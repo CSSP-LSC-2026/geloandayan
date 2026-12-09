@@ -7,6 +7,8 @@ import { STARTER_PASSWORD } from '../../server/auth'
 import type { Database, Env } from '../../server/db'
 import { parseRange } from '../../server/media'
 import { SEED_MEMORIES, SEED_STORIES } from '../fixtures/scrapbook'
+import { emptyProfile } from '../../src/lib/profiles'
+import type { ScrapbookData } from '../../src/types'
 import { UPLOAD_CHUNK_SIZE } from '../../src/lib/validation'
 
 // Deliberately fake, test-only credentials. No external database is contacted.
@@ -388,4 +390,35 @@ test('story categories persist in Neon metadata and invalid kinds cannot change 
   }
   assert.equal(stored.revision, String(kinds.length))
   assert.equal(stored.data.stories[0].category, 'celebration')
+})
+
+test('same-day entries and profiles persist, and legacy clients cannot erase profiles by omission', async () => {
+  const profiles = {
+    Gelo: emptyProfile('Gelo'),
+    Ayan: { ...emptyProfile('Ayan'), nickname: 'A test nickname' },
+  }
+  const stories = [
+    SEED_STORIES[0],
+    { ...SEED_STORIES[0], id: 'a-second-entry', author: 'Ayan' as const },
+  ]
+  const first = await api(
+    request('/api/scrapbook', 'PUT', { revision: '0', data: { ...blank(), stories, profiles } }),
+  )
+  assert.equal(first.status, 200)
+  const state = (await first.json()) as { revision: string; data: ScrapbookData }
+  assert.equal(state.data.stories.length, 2)
+  assert.deepEqual(state.data.profiles, profiles)
+  const legacy = await api(
+    request('/api/scrapbook', 'PUT', { revision: state.revision, data: { ...blank(), stories } }),
+  )
+  assert.equal(legacy.status, 200)
+  const next = (await legacy.json()) as { revision: string; data: ScrapbookData }
+  assert.deepEqual(next.data.profiles, profiles)
+  const malformed = await api(
+    request('/api/scrapbook', 'PUT', {
+      revision: next.revision,
+      data: { ...next.data, profiles: { Gelo: { ...profiles.Gelo, age: -10 } } },
+    }),
+  )
+  assert.equal(malformed.status, 400)
 })

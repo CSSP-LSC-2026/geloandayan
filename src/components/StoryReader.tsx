@@ -11,6 +11,7 @@ import {
 import { useState } from 'react'
 import { useDelight } from '../lib/delight'
 import { formatDate } from '../lib/prompts'
+import { storyTime } from '../lib/story-threads'
 import { storyWordCount } from '../lib/story-kinds'
 import type { DayStory } from '../types'
 import StoryKindBadge from './StoryKindBadge'
@@ -23,6 +24,9 @@ interface Props {
   onWrite: () => void
   onPrevious?: () => void
   onNext?: () => void
+  titleId?: string
+  hideNavigation?: boolean
+  hideWrite?: boolean
   justSaved?: boolean
 }
 
@@ -35,13 +39,16 @@ export default function StoryReader({
   onPrevious,
   onNext,
   justSaved = false,
+  titleId = 'reader-title',
+  hideNavigation = false,
+  hideWrite = false,
 }: Props) {
   const { play } = useDelight()
   const [largeText, setLargeText] = useState(false)
   const words = storyWordCount(story.content)
   const minutes = Math.max(1, Math.ceil(words / 180))
   return (
-    <article className="story-reader paper-card relative" aria-labelledby="reader-title">
+    <article className="story-reader paper-card relative" aria-labelledby={titleId}>
       <span className="tape tape-pink -top-3 left-9 rotate-[-4deg]" aria-hidden="true" />
       <div className="story-reader-ribbon" aria-hidden="true">
         <Heart size={15} fill="currentColor" />
@@ -55,7 +62,7 @@ export default function StoryReader({
           {story.example && <span className="example-label">Example story</span>}
         </div>
         <h2
-          id="reader-title"
+          id={titleId}
           tabIndex={-1}
           className="mt-4 break-words font-hand text-[38px] leading-tight outline-none sm:text-5xl"
         >
@@ -68,6 +75,7 @@ export default function StoryReader({
           </span>
           <span>By {story.author === 'Both' ? 'Gelo & Ayan' : story.author}</span>
           <span>{story.mood}</span>
+          {storyTime(story) && <time dateTime={story.createdAt}>{storyTime(story)}</time>}
         </div>
       </header>
       <div className="story-reader-toolbar">
@@ -113,37 +121,41 @@ export default function StoryReader({
               <Feather size={15} aria-hidden="true" />
               Edit this story
             </button>
-            <button type="button" data-sound="handled" className="btn-primary" onClick={onWrite}>
-              <Plus size={16} aria-hidden="true" />
-              Write another story
-            </button>
+            {!hideWrite && (
+              <button type="button" data-sound="handled" className="btn-primary" onClick={onWrite}>
+                <Plus size={16} aria-hidden="true" />
+                Write another story
+              </button>
+            )}
           </div>
         </div>
-        <nav className="reader-pagination" aria-label="Read saved stories">
-          <button
-            type="button"
-            data-sound="handled"
-            disabled={!onPrevious}
-            onClick={onPrevious}
-            aria-label="Read previous story"
-          >
-            <ArrowLeft size={16} aria-hidden="true" />
-            <span>Previous page</span>
-          </button>
-          <span>
-            Page {position} of {total}
-          </span>
-          <button
-            type="button"
-            data-sound="handled"
-            disabled={!onNext}
-            onClick={onNext}
-            aria-label="Read next story"
-          >
-            <span>Next page</span>
-            <ArrowRight size={16} aria-hidden="true" />
-          </button>
-        </nav>
+        {!hideNavigation && (
+          <nav className="reader-pagination" aria-label="Read saved stories">
+            <button
+              type="button"
+              data-sound="handled"
+              disabled={!onPrevious}
+              onClick={onPrevious}
+              aria-label="Read previous story"
+            >
+              <ArrowLeft size={16} aria-hidden="true" />
+              <span>Previous page</span>
+            </button>
+            <span>
+              Page {position} of {total}
+            </span>
+            <button
+              type="button"
+              data-sound="handled"
+              disabled={!onNext}
+              onClick={onNext}
+              aria-label="Read next story"
+            >
+              <span>Next page</span>
+              <ArrowRight size={16} aria-hidden="true" />
+            </button>
+          </nav>
+        )}
       </footer>
     </article>
   )

@@ -9,6 +9,7 @@ import {
   Feather,
   Flame,
   LoaderCircle,
+  Plus,
   Trash2,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -28,9 +29,11 @@ import { useToday } from '../lib/useToday'
 import type { Author, DayStory, StoryCategory } from '../types'
 import StoryKindBadge from './StoryKindBadge'
 import StoryReader from './StoryReader'
+import Modal from './Modal'
 
 interface Props {
   stories: DayStory[]
+  startWriting?: boolean
   onSave: (story: DayStory) => Promise<void>
   onDelete: (id: string) => Promise<void>
   onDirtyChange: (dirty: boolean) => void
@@ -285,10 +288,20 @@ function StoryEditor({
   )
 }
 
-export default function StoryPage({ stories, onSave, onDelete, onDirtyChange }: Props) {
+export default function StoryPage({
+  stories,
+  startWriting = false,
+  onSave,
+  onDelete,
+  onDirtyChange,
+}: Props) {
   const { motionEnabled, play } = useDelight()
   const today = useToday()
   const [selectedDate, setSelectedDate] = useState(today)
+  const [newStoryOpen, setNewStoryOpen] = useState(
+    () => startWriting && stories.some((story) => story.date === today),
+  )
+  const [newStoryDate, setNewStoryDate] = useState('')
   const [dirty, setDirty] = useState(false)
   const [editing, setEditing] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -328,15 +341,15 @@ export default function StoryPage({ stories, onSave, onDelete, onDirtyChange }: 
     }
   }
   const pickDate = (date: string, scroll = false) => {
-    if (busy || !isDateString(date) || date > today) return
+    if (busy || !isDateString(date) || date > today) return false
     // Tapping the current blank day must not mark its still-mounted draft clean.
     // A kept page in edit mode can return to its reader after confirmation.
     if (date === selectedDate && (!existing || !editing)) {
       if (scroll) turnPage(true)
-      return
+      return true
     }
     if (dirty && !window.confirm('Your story has unsaved changes. Turn the page without saving?'))
-      return
+      return false
     play(byDate.has(date) ? 'read' : 'page')
     setSelectedDate(date)
     setEditing(false)
@@ -345,6 +358,21 @@ export default function StoryPage({ stories, onSave, onDelete, onDirtyChange }: 
     onDirtyChange(false)
     setCalMonth(new Date(`${date.slice(0, 7)}-01T12:00:00`))
     if (scroll) turnPage(true)
+    return true
+  }
+  const startStory = () => {
+    if (busy) return
+    if (!existing) {
+      turnPage(true)
+      return
+    }
+    if (!byDate.has(today)) {
+      pickDate(today, true)
+      return
+    }
+    play('page')
+    setNewStoryDate('')
+    setNewStoryOpen(true)
   }
   const reportDirty = useCallback(
     (value: boolean) => {
@@ -386,10 +414,22 @@ export default function StoryPage({ stories, onSave, onDelete, onDirtyChange }: 
             Everyday pages and once-in-a-lifetime days. Read a little, remember a lot.
           </p>
         </div>
-        <span className="story-streak flex items-center gap-2 rounded-full border border-[#ead1c7] bg-[#fff6e9] px-4 py-2 text-xs font-bold text-[#86612d]">
-          <Flame size={16} aria-hidden="true" />
-          {streak ? `${streak}-day writing streak` : 'Your next chapter starts here'}
-        </span>
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            data-sound="handled"
+            className="btn-primary"
+            disabled={busy}
+            onClick={startStory}
+          >
+            <Plus size={17} aria-hidden="true" />
+            Write a story
+          </button>
+          <span className="story-streak flex items-center gap-2 rounded-full border border-[#ead1c7] bg-[#fff6e9] px-4 py-2 text-xs font-bold text-[#86612d]">
+            <Flame size={16} aria-hidden="true" />
+            {streak ? `${streak}-day writing streak` : 'Your next chapter starts here'}
+          </span>
+        </div>
       </div>
       <div className="story-date-bar">
         <label
@@ -426,6 +466,7 @@ export default function StoryPage({ stories, onSave, onDelete, onDirtyChange }: 
               total={stories.length}
               justSaved={justSaved}
               onEdit={edit}
+              onWrite={startStory}
               onPrevious={
                 position > 0 ? () => pickDate(chronological[position - 1].date, true) : undefined
               }
@@ -637,6 +678,58 @@ export default function StoryPage({ stories, onSave, onDelete, onDirtyChange }: 
           </div>
         )}
       </section>
+      <Modal open={newStoryOpen} titleId="new-story-title" onClose={() => setNewStoryOpen(false)}>
+        <form
+          className="p-6 sm:p-8"
+          onSubmit={(event) => {
+            event.preventDefault()
+            if (!isDateString(newStoryDate) || byDate.has(newStoryDate)) return
+            if (pickDate(newStoryDate, true)) setNewStoryOpen(false)
+          }}
+        >
+          <p className="eyebrow pr-10">a fresh little chapter</p>
+          <h2 id="new-story-title" className="mt-2 pr-8 font-hand text-4xl">
+            Write a story
+          </h2>
+          <p id="new-story-date-help" className="mt-3 text-sm leading-6 text-ink-soft">
+            Today already has a story. Each day keeps one page, so choose another date to start a
+            new story without replacing anything you’ve saved.
+          </p>
+          <label htmlFor="new-story-date" className="field-label mt-5">
+            Date for your new story
+          </label>
+          <input
+            id="new-story-date"
+            type="date"
+            className="field"
+            required
+            max={today}
+            value={newStoryDate}
+            aria-describedby="new-story-date-help"
+            onChange={(event) => setNewStoryDate(event.target.value)}
+          />
+          {byDate.has(newStoryDate) && (
+            <p role="alert" className="form-error mt-3">
+              There’s already a story for this date. Choose a day without a saved story.
+            </p>
+          )}
+          <div className="mt-6 flex flex-wrap gap-3">
+            <button
+              type="submit"
+              className="btn-primary"
+              disabled={
+                !isDateString(newStoryDate) || newStoryDate > today || byDate.has(newStoryDate)
+              }
+            >
+              <Feather size={16} aria-hidden="true" />
+              Start writing
+            </button>
+            <button type="button" className="btn-secondary" onClick={() => setNewStoryOpen(false)}>
+              Keep reading
+            </button>
+          </div>
+        </form>
+      </Modal>
     </div>
   )
 }

@@ -1,4 +1,13 @@
-import { ArrowLeft, ArrowRight, BookOpen, CalendarDays, Feather, Heart, Type } from 'lucide-react'
+import {
+  Plus,
+  ArrowLeft,
+  ArrowRight,
+  BookOpen,
+  CalendarDays,
+  Feather,
+  Heart,
+  Type,
+} from 'lucide-react'
 import { useState } from 'react'
 import { useDelight } from '../lib/delight'
 import { formatDate } from '../lib/prompts'
@@ -11,6 +20,7 @@ interface Props {
   position: number
   total: number
   onEdit: () => void
+  onWrite: () => void
   onPrevious?: () => void
   onNext?: () => void
   justSaved?: boolean
@@ -21,6 +31,7 @@ export default function StoryReader({
   position,
   total,
   onEdit,
+  onWrite,
   onPrevious,
   onNext,
   justSaved = false,
@@ -97,10 +108,16 @@ export default function StoryReader({
           <p className="font-note text-lg text-ink-soft">
             a little piece of {story.author === 'Both' ? 'us' : story.author.toLowerCase()}
           </p>
-          <button type="button" data-sound="handled" className="btn-secondary" onClick={onEdit}>
-            <Feather size={15} aria-hidden="true" />
-            Edit this story
-          </button>
+          <div className="flex flex-wrap gap-3">
+            <button type="button" data-sound="handled" className="btn-secondary" onClick={onEdit}>
+              <Feather size={15} aria-hidden="true" />
+              Edit this story
+            </button>
+            <button type="button" data-sound="handled" className="btn-primary" onClick={onWrite}>
+              <Plus size={16} aria-hidden="true" />
+              Write another story
+            </button>
+          </div>
         </div>
         <nav className="reader-pagination" aria-label="Read saved stories">
           <button

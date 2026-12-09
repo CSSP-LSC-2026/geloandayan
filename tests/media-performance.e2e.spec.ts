@@ -84,8 +84,9 @@ test('date fields stay within their boxes and optimized photos survive a failed 
     }
   }
   await page.getByRole('button', { name: 'Write a story', exact: true }).click()
-  await contained(page.getByLabel('Date for your new story', { exact: true }))
-  await page.getByRole('button', { name: 'Keep reading', exact: true }).click()
+  await expect(page.getByLabel('Dear little diary…')).toBeVisible()
+  await contained(page.getByLabel('Story date', { exact: true }))
+  await page.getByRole('button', { name: 'Back to reading', exact: true }).click()
   await navigate(page, 'add')
   for (const width of widths) {
     await page.setViewportSize({ width, height: 1000 })

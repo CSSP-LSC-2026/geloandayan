@@ -1,5 +1,6 @@
 export type MemoryType = 'photo' | 'video'
-export type Author = 'Gelo' | 'Ayan' | 'Both'
+export type Person = 'Gelo' | 'Ayan'
+export type Author = Person | 'Both'
 
 export interface Memory {
   id: string
@@ -37,10 +38,34 @@ export interface DayStory {
   example?: boolean
 }
 
+export interface PersonProfile {
+  nickname: string
+  pronouns: string
+  birthday: string
+  // Share only an age if you prefer not to save a full birthday.
+  age: number | null
+  location: string
+  about: string
+  favoriteMovies: string[]
+  favoriteSongs: string[]
+  favoriteFoods: string[]
+  hobbies: string[]
+  favoriteColor: string
+  loveLanguage: string
+  funFacts: string
+  littleWish: string
+  avatar: string
+  theme: 'rose' | 'sage' | 'lavender' | 'sky'
+  updatedAt: string
+}
+export type Profiles = Partial<Record<Person, PersonProfile>>
+
 export interface ScrapbookData {
   version: 2
   memories: Memory[]
   stories: DayStory[]
+  // Optional so older cloud documents and version-2 backups remain compatible.
+  profiles?: Profiles
 }
 
-export type Tab = 'home' | 'memories' | 'story' | 'add'
+export type Tab = 'home' | 'memories' | 'story' | 'add' | 'profiles'

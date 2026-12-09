@@ -29,10 +29,11 @@ import { useToday } from '../lib/useToday'
 import type { Author, DayStory, StoryCategory } from '../types'
 import StoryKindBadge from './StoryKindBadge'
 import StoryReader from './StoryReader'
-import Modal from './Modal'
+import { compareStories, storyThreads } from '../lib/story-threads'
 
 interface Props {
   stories: DayStory[]
+  defaultAuthor?: Author
   startWriting?: boolean
   onSave: (story: DayStory) => Promise<void>
   onDelete: (id: string) => Promise<void>
@@ -42,6 +43,7 @@ interface Props {
 function StoryEditor({
   date,
   existing,
+  defaultAuthor = 'Both',
   onSave,
   onDelete,
   onDirtyChange,
@@ -56,7 +58,7 @@ function StoryEditor({
   const [title, setTitle] = useState(existing?.title ?? '')
   const [content, setContent] = useState(existing?.content ?? '')
   const [mood, setMood] = useState(existing?.mood ?? MOODS[0])
-  const [author, setAuthor] = useState<Author>(existing?.author ?? 'Both')
+  const [author, setAuthor] = useState<Author>(existing?.author ?? defaultAuthor)
   const [category, setCategory] = useState<StoryCategory>(existing?.category ?? 'everyday')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -65,8 +67,9 @@ function StoryEditor({
     title !== (existing?.title ?? '') ||
     content !== (existing?.content ?? '') ||
     mood !== (existing?.mood ?? MOODS[0]) ||
-    author !== (existing?.author ?? 'Both') ||
+    author !== (existing?.author ?? defaultAuthor) ||
     category !== (existing?.category ?? 'everyday')
+  const entryId = useRef(existing?.id ?? `story-${crypto.randomUUID()}`)
   const prompt = existing?.prompt || promptForDate(date)
 
   useEffect(() => {
@@ -89,7 +92,7 @@ function StoryEditor({
     setError('')
     const now = new Date().toISOString()
     const next: DayStory = {
-      id: existing?.id ?? `story-${crypto.randomUUID()}`,
+      id: entryId.current,
       date,
       title: title.trim() || 'A little day to remember',
       content: content.trim(),
@@ -116,7 +119,9 @@ function StoryEditor({
     if (
       !existing ||
       busy ||
-      !window.confirm(`Delete the story for ${formatDate(date)}? This cannot be undone.`)
+      !window.confirm(
+        `Delete this entry for ${formatDate(date)}? Other entries will stay. This cannot be undone.`,
+      )
     )
       return
     setBusy(true)
@@ -126,7 +131,7 @@ function StoryEditor({
       setTitle('')
       setContent('')
       setMood(MOODS[0])
-      setAuthor('Both')
+      setAuthor(defaultAuthor)
       setCategory('everyday')
       setSaved(false)
     } catch (e) {
@@ -290,6 +295,7 @@ function StoryEditor({
 
 export default function StoryPage({
   stories,
+  defaultAuthor = 'Both',
   startWriting = false,
   onSave,
   onDelete,
@@ -298,20 +304,21 @@ export default function StoryPage({
   const { motionEnabled, play } = useDelight()
   const today = useToday()
   const [selectedDate, setSelectedDate] = useState(today)
-  const [newStoryOpen, setNewStoryOpen] = useState(
-    () => startWriting && stories.some((story) => story.date === today),
-  )
-  const [newStoryDate, setNewStoryDate] = useState('')
   const [dirty, setDirty] = useState(false)
-  const [editing, setEditing] = useState(false)
+  const [editingId, setEditingId] = useState<string | null>(startWriting ? 'new' : null)
+  const [draftKey, setDraftKey] = useState(0)
   const [busy, setBusy] = useState(false)
-  const [justSaved, setJustSaved] = useState(false)
+  const [savedId, setSavedId] = useState<string | null>(null)
   const [categoryFilter, setCategoryFilter] = useState<StoryCategory | 'all'>('all')
   const [calMonth, setCalMonth] = useState(() => new Date(`${today.slice(0, 7)}-01T12:00:00`))
   const pageRef = useRef<HTMLDivElement>(null)
-  const byDate = useMemo(() => new Map(stories.map((story) => [story.date, story])), [stories])
-  const existing = byDate.get(selectedDate)
-  const reading = Boolean(existing && !editing)
+  const byDate = useMemo(() => storyThreads(stories), [stories])
+  const dayStories = byDate.get(selectedDate) ?? []
+  const existing =
+    editingId && editingId !== 'new'
+      ? dayStories.find((entry) => entry.id === editingId)
+      : undefined
+  const reading = dayStories.length > 0 && editingId === null
   const year = calMonth.getFullYear()
   const month = calMonth.getMonth()
   const cells: (string | null)[] = Array(new Date(year, month, 1).getDay()).fill(null)
@@ -324,55 +331,24 @@ export default function StoryPage({
     streak++
     streakDay = dateOffset(streakDay, -1)
   }
-  const sorted = [...stories].sort((a, b) => b.date.localeCompare(a.date))
-  const chronological = [...sorted].reverse()
-  const position = chronological.findIndex((story) => story.date === selectedDate)
-  const filtered = sorted.filter(
-    (story) => categoryFilter === 'all' || (story.category ?? 'everyday') === categoryFilter,
-  )
+  const sorted = [...stories].sort(compareStories).reverse()
+  const chronological = [...byDate.keys()]
+  const position = chronological.indexOf(selectedDate)
+  // One shelf card per day, while category filtering still finds every entry.
+  const filtered = [...byDate.values()].reverse().flatMap((entries) => {
+    const matches = entries.filter(
+      (entry) => categoryFilter === 'all' || (entry.category ?? 'everyday') === categoryFilter,
+    )
+    return matches.length ? [matches[matches.length - 1]] : []
+  })
   const turnPage = (focus = false) => {
     pageRef.current?.scrollIntoView({ behavior: motionEnabled ? 'smooth' : 'auto', block: 'start' })
-    if (focus) {
+    if (focus)
       requestAnimationFrame(() =>
         pageRef.current
           ?.querySelector<HTMLElement>('#reader-title, #story-title')
           ?.focus({ preventScroll: true }),
       )
-    }
-  }
-  const pickDate = (date: string, scroll = false) => {
-    if (busy || !isDateString(date) || date > today) return false
-    // Tapping the current blank day must not mark its still-mounted draft clean.
-    // A kept page in edit mode can return to its reader after confirmation.
-    if (date === selectedDate && (!existing || !editing)) {
-      if (scroll) turnPage(true)
-      return true
-    }
-    if (dirty && !window.confirm('Your story has unsaved changes. Turn the page without saving?'))
-      return false
-    play(byDate.has(date) ? 'read' : 'page')
-    setSelectedDate(date)
-    setEditing(false)
-    setJustSaved(false)
-    setDirty(false)
-    onDirtyChange(false)
-    setCalMonth(new Date(`${date.slice(0, 7)}-01T12:00:00`))
-    if (scroll) turnPage(true)
-    return true
-  }
-  const startStory = () => {
-    if (busy) return
-    if (!existing) {
-      turnPage(true)
-      return
-    }
-    if (!byDate.has(today)) {
-      pickDate(today, true)
-      return
-    }
-    play('page')
-    setNewStoryDate('')
-    setNewStoryOpen(true)
   }
   const reportDirty = useCallback(
     (value: boolean) => {
@@ -381,26 +357,59 @@ export default function StoryPage({
     },
     [onDirtyChange],
   )
+  const canLeave = () =>
+    !busy &&
+    (!dirty || window.confirm('Your story has unsaved changes. Turn the page without saving?'))
+  const pickDate = (date: string, scroll = false) => {
+    if (busy || !isDateString(date) || date > today) return false
+    if (date === selectedDate && (reading || !dayStories.length)) {
+      if (scroll) turnPage(true)
+      return true
+    }
+    if (!canLeave()) return false
+    play(byDate.has(date) ? 'read' : 'page')
+    setSelectedDate(date)
+    setEditingId(null)
+    setSavedId(null)
+    setDraftKey((key) => key + 1)
+    reportDirty(false)
+    setCalMonth(new Date(`${date.slice(0, 7)}-01T12:00:00`))
+    if (scroll) turnPage(true)
+    return true
+  }
+  const startStory = () => {
+    if (busy) return
+    if (!reading && !existing) {
+      turnPage(true)
+      return
+    }
+    if (!canLeave()) return
+    play('page')
+    setEditingId('new')
+    setDraftKey((key) => key + 1)
+    setSavedId(null)
+    reportDirty(false)
+    turnPage(true)
+  }
   const save = async (story: DayStory) => {
     await onSave(story)
     reportDirty(false)
-    setEditing(false)
-    setJustSaved(true)
+    setEditingId(null)
+    setSavedId(story.id)
     requestAnimationFrame(() =>
       pageRef.current?.querySelector<HTMLElement>('#reader-title')?.focus({ preventScroll: true }),
     )
   }
-  const edit = () => {
-    if (busy) return
+  const edit = (id: string) => {
+    if (!canLeave()) return
     play('page')
-    setEditing(true)
-    setJustSaved(false)
+    setEditingId(id)
+    setSavedId(null)
     turnPage(true)
   }
   const cancel = () => {
-    if (busy || (dirty && !window.confirm('Discard these unsaved changes and return to reading?')))
-      return
-    setEditing(false)
+    if (!canLeave()) return
+    setEditingId(null)
     reportDirty(false)
     turnPage(true)
   }
@@ -458,39 +467,81 @@ export default function StoryPage({
       </div>
       <div className="mt-6 grid items-start gap-6 lg:grid-cols-[1fr_310px]">
         <div ref={pageRef} className="story-editor-anchor min-w-0">
-          {existing && !editing ? (
-            <StoryReader
-              key={existing.id}
-              story={existing}
-              position={position + 1}
-              total={stories.length}
-              justSaved={justSaved}
-              onEdit={edit}
-              onWrite={startStory}
-              onPrevious={
-                position > 0 ? () => pickDate(chronological[position - 1].date, true) : undefined
-              }
-              onNext={
-                position < chronological.length - 1
-                  ? () => pickDate(chronological[position + 1].date, true)
-                  : undefined
-              }
-            />
+          {reading ? (
+            <section aria-label={`Stories for ${formatDate(selectedDate)}`}>
+              {dayStories.length > 1 && (
+                <div className="story-thread-heading mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#e5d6c8] bg-[#fff5e6] p-4">
+                  <div>
+                    <p className="eyebrow">a day with more to say</p>
+                    <h2 className="font-hand text-3xl">
+                      {dayStories.length} entries · one little thread
+                    </h2>
+                    <p className="mt-1 text-xs leading-5 text-ink-soft">
+                      Read from the first little moment to the latest. Every entry stays its own
+                      page.
+                    </p>
+                  </div>
+                  <button type="button" className="btn-secondary" onClick={startStory}>
+                    <Plus size={15} aria-hidden="true" />
+                    Add to this day
+                  </button>
+                </div>
+              )}
+              <ol className={dayStories.length > 1 ? 'story-thread' : 'list-none'}>
+                {dayStories.map((entry, index) => (
+                  <li key={entry.id} className="min-w-0" data-story-id={entry.id}>
+                    {dayStories.length > 1 && (
+                      <p className="story-thread-marker">
+                        <span aria-hidden="true">
+                          {entry.author === 'Both' ? '♡' : entry.author.slice(0, 1)}
+                        </span>
+                        Entry {index + 1} of {dayStories.length}
+                      </p>
+                    )}
+                    <StoryReader
+                      story={entry}
+                      titleId={index === 0 ? 'reader-title' : `reader-title-${index}`}
+                      position={position + 1}
+                      total={chronological.length}
+                      justSaved={savedId === entry.id}
+                      onEdit={() => edit(entry.id)}
+                      onWrite={startStory}
+                      hideNavigation={index !== dayStories.length - 1}
+                      hideWrite={index !== dayStories.length - 1}
+                      onPrevious={
+                        position > 0 ? () => pickDate(chronological[position - 1], true) : undefined
+                      }
+                      onNext={
+                        position < chronological.length - 1
+                          ? () => pickDate(chronological[position + 1], true)
+                          : undefined
+                      }
+                    />
+                  </li>
+                ))}
+              </ol>
+            </section>
           ) : (
             <StoryEditor
-              key={`${selectedDate}-${existing?.updatedAt ?? 'new'}`}
+              key={
+                existing
+                  ? `${existing.id}-${existing.updatedAt}`
+                  : `${selectedDate}-new-${draftKey}`
+              }
               date={selectedDate}
               existing={existing}
+              defaultAuthor={defaultAuthor}
               onSave={save}
               onDelete={async (id) => {
                 await onDelete(id)
-                setEditing(false)
-                setJustSaved(false)
+                setEditingId(null)
+                setSavedId(null)
+                setDraftKey((key) => key + 1)
                 reportDirty(false)
               }}
               onDirtyChange={reportDirty}
               onBusyChange={setBusy}
-              onCancel={existing ? cancel : undefined}
+              onCancel={dayStories.length ? cancel : undefined}
             />
           )}
         </div>
@@ -543,16 +594,25 @@ export default function StoryPage({
                   data-sound="handled"
                   onClick={() => pickDate(date, true)}
                   disabled={busy || date > today}
-                  aria-label={`${formatDate(date)}${byDate.has(date) ? ', story written' : ''}${byDate.get(date)?.category && byDate.get(date)?.category !== 'everyday' ? `, ${storyKind(byDate.get(date)?.category).label}` : ''}`}
+                  aria-label={`${formatDate(date)}${byDate.has(date) ? `, ${byDate.get(date)!.length} ${byDate.get(date)!.length === 1 ? 'story' : 'stories'} written` : ''}`}
                   aria-pressed={date === selectedDate}
                   aria-current={date === today ? 'date' : undefined}
                   className={`story-calendar-day relative flex aspect-square items-center justify-center rounded-full text-xs font-semibold transition ${date === selectedDate ? 'bg-[#c74464] text-white' : date === today ? 'bg-[#fce8ed] text-rose ring-1 ring-[#d596a5]' : 'hover:bg-[#fce8ed]'} disabled:cursor-default disabled:opacity-35`}
                 >
                   {Number(date.slice(8))}
-                  {byDate.has(date) && (
+                  {(byDate.get(date)?.length ?? 0) > 1 ? (
                     <span
-                      className={`absolute bottom-0.5 h-1 w-1 rounded-full ${date === selectedDate ? 'bg-white' : 'bg-[#bd4c69]'}`}
-                    />
+                      aria-hidden="true"
+                      className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-paper px-0.5 text-[8px] font-bold text-rose ring-1 ring-[#e0c8bb]"
+                    >
+                      {byDate.get(date)!.length}
+                    </span>
+                  ) : (
+                    byDate.has(date) && (
+                      <span
+                        className={`absolute bottom-0.5 h-1 w-1 rounded-full ${date === selectedDate ? 'bg-white' : 'bg-[#bd4c69]'}`}
+                      />
+                    )
                   )}
                 </button>
               ),
@@ -606,7 +666,7 @@ export default function StoryPage({
               className="field"
               onChange={(event) => setCategoryFilter(event.target.value as StoryCategory | 'all')}
             >
-              <option value="all">All our days ({stories.length})</option>
+              <option value="all">All our days ({byDate.size})</option>
               {STORY_KINDS.map((kind) => (
                 <option key={kind.id} value={kind.id}>
                   {kind.icon} {kind.label} (
@@ -641,7 +701,11 @@ export default function StoryPage({
                 key={story.id}
                 data-sound="handled"
                 disabled={busy}
-                aria-label={`Read story: ${story.title}`}
+                aria-label={
+                  (byDate.get(story.date)?.length ?? 0) > 1
+                    ? `Read thread: ${formatDate(story.date)}, ${byDate.get(story.date)!.length} entries`
+                    : `Read story: ${story.title}`
+                }
                 onClick={() => pickDate(story.date, true)}
                 className={`story-card scrapbook-enter relative text-left ${selectedDate === story.date ? 'ring-2 ring-[#c74464]' : ''}`}
                 style={{
@@ -670,7 +734,9 @@ export default function StoryPage({
                 </span>
                 <span className="story-card-read">
                   <BookOpen size={13} aria-hidden="true" />
-                  Read this little chapter
+                  {(byDate.get(story.date)?.length ?? 0) > 1
+                    ? `Read this day’s thread · ${byDate.get(story.date)!.length} entries`
+                    : 'Read this little chapter'}
                   <ArrowRight size={14} aria-hidden="true" />
                 </span>
               </button>
@@ -678,58 +744,6 @@ export default function StoryPage({
           </div>
         )}
       </section>
-      <Modal open={newStoryOpen} titleId="new-story-title" onClose={() => setNewStoryOpen(false)}>
-        <form
-          className="p-6 sm:p-8"
-          onSubmit={(event) => {
-            event.preventDefault()
-            if (!isDateString(newStoryDate) || byDate.has(newStoryDate)) return
-            if (pickDate(newStoryDate, true)) setNewStoryOpen(false)
-          }}
-        >
-          <p className="eyebrow pr-10">a fresh little chapter</p>
-          <h2 id="new-story-title" className="mt-2 pr-8 font-hand text-4xl">
-            Write a story
-          </h2>
-          <p id="new-story-date-help" className="mt-3 text-sm leading-6 text-ink-soft">
-            Today already has a story. Each day keeps one page, so choose another date to start a
-            new story without replacing anything you’ve saved.
-          </p>
-          <label htmlFor="new-story-date" className="field-label mt-5">
-            Date for your new story
-          </label>
-          <input
-            id="new-story-date"
-            type="date"
-            className="field"
-            required
-            max={today}
-            value={newStoryDate}
-            aria-describedby="new-story-date-help"
-            onChange={(event) => setNewStoryDate(event.target.value)}
-          />
-          {byDate.has(newStoryDate) && (
-            <p role="alert" className="form-error mt-3">
-              There’s already a story for this date. Choose a day without a saved story.
-            </p>
-          )}
-          <div className="mt-6 flex flex-wrap gap-3">
-            <button
-              type="submit"
-              className="btn-primary"
-              disabled={
-                !isDateString(newStoryDate) || newStoryDate > today || byDate.has(newStoryDate)
-              }
-            >
-              <Feather size={16} aria-hidden="true" />
-              Start writing
-            </button>
-            <button type="button" className="btn-secondary" onClick={() => setNewStoryOpen(false)}>
-              Keep reading
-            </button>
-          </div>
-        </form>
-      </Modal>
     </div>
   )
 }

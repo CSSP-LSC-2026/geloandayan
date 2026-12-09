@@ -78,7 +78,7 @@ export default function BackupModal({
       const next = validateBackup(parsed)
       if (
         !window.confirm(
-          `Restore ${next.memories.length} memories and ${next.stories.length} stories? This replaces the pages in your shared cloud scrapbook for BOTH of you. Export your current scrapbook first if you want to keep it.`,
+          `Restore ${next.memories.length} memories and ${next.stories.length} stories? This replaces the pages and any included profiles in your shared cloud scrapbook for BOTH of you. Older backups without profiles leave existing profiles unchanged. Export your current scrapbook first if you want to keep it.`,
         )
       )
         return
@@ -149,10 +149,10 @@ export default function BackupModal({
               Saved in Neon · shared across devices
             </p>
             <p className="mt-2 text-sm leading-relaxed text-ink-soft">
-              Your stories, photos, and videos are stored privately in Neon PostgreSQL. Unlock this
-              same website on another device to see them. Pages refresh when you return to the tab
-              and every 30 seconds while you’re not editing. Download a backup for an extra safe
-              copy.
+              Your profiles, stories, photos, and videos are stored privately in Neon PostgreSQL.
+              Unlock this same website on another device to see them. Pages refresh when you return
+              to the tab and every 30 seconds while you’re not editing. Download a backup for an
+              extra safe copy.
             </p>
           </div>
           <div className="mt-5 space-y-3">
@@ -172,8 +172,8 @@ export default function BackupModal({
               {busy ? 'Working…' : 'Download a backup'}
             </button>
             <p className="text-center text-xs leading-relaxed text-ink-soft">
-              Includes your stories and uploaded media. Linked media stays as a link. Backups
-              contain private memories — share them thoughtfully.
+              Includes your profiles, all story entries, and uploaded media. Linked media stays as a
+              link. Backups contain private memories — share them thoughtfully.
             </p>
             <button
               type="button"

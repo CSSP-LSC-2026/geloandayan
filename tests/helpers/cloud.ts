@@ -5,7 +5,7 @@ import { readFile, readdir } from 'node:fs/promises'
 import { handleApi } from '../../server/app'
 import { STARTER_PASSWORD } from '../../server/auth'
 import type { Database, Env } from '../../server/db'
-import type { ScrapbookData } from '../../src/types'
+import type { Person, ScrapbookData } from '../../src/types'
 
 // Test-only password and SQL transport. The app itself always uses /api.
 // We exercise real auth, validation, uploads, and persistence handlers without
@@ -93,7 +93,22 @@ export async function createTestCloud(): Promise<TestCloud> {
   }
 }
 
+// Existing feature suites can accept the new per-opening identity choice.
+// Identity-specific tests deliberately do not install this UI-only handler.
+const automaticPeople = new WeakSet<Page>()
+export async function choosePersonOnOpen(page: Page, person: Person = 'Gelo'): Promise<void> {
+  if (automaticPeople.has(page)) return
+  automaticPeople.add(page)
+  await page.addLocatorHandler(
+    page.getByRole('heading', { name: 'Who’s here today?', exact: true }),
+    async () => {
+      await page.getByRole('button', { name: `Continue as ${person}`, exact: true }).click()
+    },
+  )
+}
+
 export async function unlock(page: Page, password = TEST_PASSWORD): Promise<void> {
+  await choosePersonOnOpen(page)
   await page.getByLabel('Our scrapbook password', { exact: true }).fill(password)
   await page.getByRole('button', { name: 'Unlock our scrapbook', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Gelo & Ayan', exact: true })).toBeVisible()

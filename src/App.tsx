@@ -9,9 +9,10 @@ import {
   LoaderCircle,
   LockKeyhole,
   Plus,
+  Users,
   X,
 } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import AddMemory from './components/AddMemory'
 import DelightControls from './components/DelightControls'
 import type { FeedbackPoint } from './lib/delight'
@@ -21,22 +22,29 @@ import HomePage from './components/HomePage'
 import MemoriesPage from './components/MemoriesPage'
 import MemoryModal from './components/MemoryModal'
 import StoryPage from './components/StoryPage'
+import PersonChooser from './components/PersonChooser'
+import { emptyProfile } from './lib/profiles'
 import Modal from './components/Modal'
 import UnlockScrapbook from './components/UnlockScrapbook'
 import { ApiError, lockScrapbook } from './lib/api'
 import { readScrapbook, storageError, updateScrapbook, uploadMedia } from './lib/storage'
-import type { DayStory, Memory, ScrapbookData, Tab } from './types'
+import type { DayStory, Memory, Person, PersonProfile, ScrapbookData, Tab } from './types'
+
+const ProfilesPage = lazy(() => import('./components/ProfilesPage'))
 
 const NAV = [
   { id: 'home', label: 'Home', mobile: 'Home', icon: Home },
   { id: 'memories', label: 'Our memories', mobile: 'Memories', icon: Images },
   { id: 'story', label: 'Daily stories', mobile: 'Stories', icon: BookHeart },
+  { id: 'profiles', label: 'Our profiles', mobile: 'Profiles', icon: Users },
   { id: 'add', label: 'Add a memory', mobile: 'Add', icon: Plus },
 ] as const
 
 export default function App() {
   const { motionEnabled, play, celebrate } = useDelight()
   const reducedMotion = !motionEnabled
+  // Intentionally not persisted: every site opening/reload asks who is here.
+  const [person, setPerson] = useState<Person | null>(null)
   const [tab, setTab] = useState<Tab>('home')
   const [storyIntent, setStoryIntent] = useState<'read' | 'write'>('read')
   const [data, setData] = useState<ScrapbookData | null>(null)
@@ -220,30 +228,40 @@ export default function App() {
     celebrate('save', origin)
     setNotice({ text: 'A little moment, safely tucked away.' })
   }
-  const assertStoryUnchanged = (current: ScrapbookData, date: string) => {
-    const known = data?.stories.find((story) => story.date === date)
-    const latest = current.stories.find((story) => story.date === date)
-    if (known?.id !== latest?.id || known?.updatedAt !== latest?.updatedAt) {
+  const assertStoryUnchanged = (current: ScrapbookData, id: string) => {
+    const known = data?.stories.find((story) => story.id === id)
+    const latest = current.stories.find((story) => story.id === id)
+    if (JSON.stringify(known) !== JSON.stringify(latest)) {
       throw new Error(
-        'This day’s story changed on another device. Your draft is still here — copy it before refreshing to read the newer page.',
+        'This story entry changed on another device. Your draft is still here — copy it before refreshing to read the newer page.',
       )
     }
   }
   const saveStory = async (story: DayStory) => {
     const origin = feedbackPoint()
     await commit((d) => {
-      assertStoryUnchanged(d, story.date)
-      return { ...d, stories: [...d.stories.filter((s) => s.date !== story.date), story] }
+      assertStoryUnchanged(d, story.id)
+      return { ...d, stories: [...d.stories.filter((s) => s.id !== story.id), story] }
     })
     celebrate('save', origin)
   }
   const deleteStory = async (id: string) => {
     await commit((d) => {
       const known = data?.stories.find((story) => story.id === id)
-      if (known) assertStoryUnchanged(d, known.date)
+      if (known) assertStoryUnchanged(d, id)
       return { ...d, stories: d.stories.filter((story) => story.id !== id) }
     })
     play('soften')
+  }
+
+  const saveProfile = async (name: Person, profile: PersonProfile, expected?: PersonProfile) => {
+    await commit((current) => {
+      if (JSON.stringify(expected) !== JSON.stringify(current.profiles?.[name]))
+        throw new Error(
+          'This profile changed on another device. Your draft is still here — copy it before reopening the newer profile.',
+        )
+      return { ...current, profiles: { ...current.profiles, [name]: profile } }
+    })
   }
 
   if (!data && locked)
@@ -293,6 +311,9 @@ export default function App() {
       </div>
     )
 
+  if (!person) return <PersonChooser profiles={data.profiles} onChoose={setPerson} />
+
+  const activeProfile = data.profiles?.[person] ?? emptyProfile(person)
   const selected = data.memories.find((m) => m.id === selectedId) ?? null
   return (
     <MotionConfig reducedMotion={motionEnabled ? 'never' : 'always'}>
@@ -367,7 +388,33 @@ export default function App() {
               </button>
             </div>
           </div>
-          <div className="delight-header-row">
+          <div className="delight-header-row identity-header-row">
+            <button
+              type="button"
+              className="identity-switch"
+              disabled={saving}
+              aria-label={`Here as ${person}. Switch person`}
+              onClick={() => {
+                if (
+                  dirty &&
+                  !window.confirm(
+                    'Switch people and leave your unsaved page? Your saved pages will stay unchanged.',
+                  )
+                )
+                  return
+                setDirty(false)
+                setSelectedId(null)
+                setBackupOpen(false)
+                setTab('home')
+                setPerson(null)
+              }}
+            >
+              <span aria-hidden="true">{activeProfile.avatar}</span>
+              <span>
+                Here as <strong>{person}</strong>
+              </span>
+              <span className="text-[10px] underline underline-offset-4">switch</span>
+            </button>
             <DelightControls />
           </div>
         </header>
@@ -410,14 +457,32 @@ export default function App() {
               {tab === 'story' && (
                 <StoryPage
                   stories={data.stories}
+                  defaultAuthor={person}
                   startWriting={storyIntent === 'write'}
                   onSave={saveStory}
                   onDelete={deleteStory}
                   onDirtyChange={setDirty}
                 />
               )}
+              {tab === 'profiles' && (
+                <Suspense
+                  fallback={
+                    <output className="block p-8 text-center font-note text-xl text-ink-soft">
+                      Opening our little profiles…
+                    </output>
+                  }
+                >
+                  <ProfilesPage
+                    person={person}
+                    profiles={data.profiles}
+                    onSave={saveProfile}
+                    onDirtyChange={setDirty}
+                  />
+                </Suspense>
+              )}
               {tab === 'add' && (
                 <AddMemory
+                  defaultAuthor={person}
                   onSave={saveMemory}
                   onCancel={() => go('memories')}
                   onDirtyChange={setDirty}
@@ -504,7 +569,15 @@ export default function App() {
             hasDraft={dirty}
             onClose={() => setBackupOpen(false)}
             onRestore={async (next) => {
-              await commit(() => next, { replace: true })
+              await commit(
+                (current) => ({
+                  ...next,
+                  ...(next.profiles === undefined && current.profiles
+                    ? { profiles: current.profiles }
+                    : {}),
+                }),
+                { replace: true },
+              )
               setDirty(false)
               setTab('home')
               celebrate('save')

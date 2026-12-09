@@ -18,7 +18,7 @@ A cute, easy-to-navigate scrapbook for photos, little films, and daily stories. 
 - Backups that include uploaded media, safe restore confirmations, unsaved-draft protection, and real save-error handling.
 - Accessible form labels, keyboard dialogs, reduced motion, and locally bundled fonts/assets.
 
-**To add a text-only story**, use **Write a story** on Home or at the top of Daily stories. After reading or saving a page, **Write another story** starts the next one. Each date keeps one story; if today is already written, choose another day without replacing your saved page. **Add a memory** is the separate photo/video form.
+**To add a text-only story**, use **Write a story** on Home or at the top of Daily stories. After reading or saving a page, **Write another story** starts the next one. You can keep multiple entries on the same date: **Write another story** adds to that day without replacing anything. Days with more than one entry become a chronological, reader-first thread with separate edit/delete actions, a calendar count, and one shelf card per day. **Add a memory** is the separate photo/video form.
 
 ## A little extra happy
 
@@ -50,6 +50,14 @@ The first API request safely creates the required tables and an **empty scrapboo
 Upgrades with an existing `SCRAPBOOK_PASSWORD` setting import that password once instead of the starter, then require choosing a website-managed password. After that, the old environment variable is ignored and can be removed. `SESSION_SECRET` is no longer used. Redeploys never reset a chosen database password.
 
 No database or cloud account is provisioned by cloning the repository. The app fails visibly if the deployed API, database setting, or database connection is unavailable; it never saves memories to browser storage.
+
+## Two people, two little profiles
+
+After unlocking, **Who’s here today?** asks whether you are Gelo or Ayan on every site opening/reload, even with a valid password session. This identity choice stays only in memory, not browser storage, and does not replace the shared password or create separate security accounts. New memories and story entries default to that person; **Added by / Written by** still lets you choose Gelo, Ayan, or Both. The header lets you switch people, with an unsaved-draft warning.
+
+**Our profiles** (or **Profiles** on mobile) has an editable page for each person: a sticker, page color, nickname, pronouns, optional birthday/age, location, introduction, favorite movies, songs, foods, hobbies, favorite color, little facts, and a wish. Birthday-based ages update automatically; an age alone can be shared instead. Open a tiny note or shuffle a saved favorite for a little interaction. Nothing is prefilled with invented personal details. Both people can view/edit both profiles within the private shared scrapbook.
+
+Profiles and all same-day story entries save to Neon and are included in backups. Old version-2 data needs no database migration; stories are keyed by entry ID rather than date. Restoring an older backup without profiles preserves existing profiles. Same-entry/profile conflicts retain your draft, while additions to the same day and edits to different profiles can merge safely.
 
 ## Develop locally
 

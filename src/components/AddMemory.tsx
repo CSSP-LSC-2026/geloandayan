@@ -19,6 +19,7 @@ import { isMediaUrl, MAX_FILE_SIZE, storageError } from '../lib/storage'
 import type { Author, Memory, MemoryType } from '../types'
 
 interface Props {
+  defaultAuthor?: Author
   onSave: (memory: Memory, file?: Blob, onProgress?: (fraction: number) => void) => Promise<void>
   onCancel: () => void
   onDirtyChange: (dirty: boolean) => void
@@ -41,7 +42,12 @@ const MIME_TYPES: Record<string, string> = {
   ogv: 'video/ogg',
 }
 
-export default function AddMemory({ onSave, onCancel, onDirtyChange }: Props) {
+export default function AddMemory({
+  onSave,
+  onCancel,
+  onDirtyChange,
+  defaultAuthor = 'Both',
+}: Props) {
   const { play } = useDelight()
   const [title, setTitle] = useState('')
   const [date, setDate] = useState(todayStr())
@@ -62,7 +68,7 @@ export default function AddMemory({ onSave, onCancel, onDirtyChange }: Props) {
   const [location, setLocation] = useState('')
   const [mood, setMood] = useState(MOODS[0])
   const [tags, setTags] = useState('')
-  const [author, setAuthor] = useState<Author>('Both')
+  const [author, setAuthor] = useState<Author>(defaultAuthor)
   const [favorite, setFavorite] = useState(false)
   const [error, setError] = useState('')
   const [dragOver, setDragOver] = useState(false)
@@ -90,7 +96,7 @@ export default function AddMemory({ onSave, onCancel, onDirtyChange }: Props) {
     linkInput ||
     favorite ||
     reading ||
-    author !== 'Both' ||
+    author !== defaultAuthor ||
     mood !== MOODS[0],
   )
 

@@ -24,7 +24,7 @@ import StoryPage from './components/StoryPage'
 import Modal from './components/Modal'
 import UnlockScrapbook from './components/UnlockScrapbook'
 import { ApiError, lockScrapbook } from './lib/api'
-import { readScrapbook, storageError, updateScrapbook } from './lib/storage'
+import { readScrapbook, storageError, updateScrapbook, uploadMedia } from './lib/storage'
 import type { DayStory, Memory, ScrapbookData, Tab } from './types'
 
 const NAV = [
@@ -149,7 +149,7 @@ export default function App() {
 
   const commit = useCallback(
     (
-      transform: (current: ScrapbookData) => ScrapbookData,
+      transform: (current: ScrapbookData) => ScrapbookData | Promise<ScrapbookData>,
       options: { replace?: boolean } = {},
     ): Promise<void> => {
       const operation = queue.current
@@ -196,12 +196,25 @@ export default function App() {
     if (loved) celebrate('love', origin)
     else play('soften')
   }
-  const saveMemory = async (memory: Memory) => {
+  const saveMemory = async (
+    memory: Memory,
+    file?: Blob,
+    onProgress?: (fraction: number) => void,
+  ) => {
     const origin = feedbackPoint()
-    await commit((d) => ({
-      ...d,
-      memories: [memory, ...d.memories.filter((entry) => entry.id !== memory.id)],
-    }))
+    let uploaded: Promise<string> | undefined
+    await commit(async (d) => {
+      // File previews are temporary object URLs. Upload the Blob directly and
+      // replace its preview URL before validating/publishing any shared metadata.
+      const mediaUrl = file ? await (uploaded ??= uploadMedia(file, onProgress)) : memory.mediaUrl
+      return {
+        ...d,
+        memories: [
+          { ...memory, mediaUrl },
+          ...d.memories.filter((entry) => entry.id !== memory.id),
+        ],
+      }
+    })
     setDirty(false)
     go('memories', true)
     celebrate('save', origin)

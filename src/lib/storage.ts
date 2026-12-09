@@ -21,11 +21,22 @@ export async function readScrapbook(): Promise<ScrapbookData> {
   return (await readCloudState()).data
 }
 
-async function uploadMedia(url: string): Promise<string> {
-  const response = await fetch(url)
-  const blob = await response.blob()
+// Only completed uploads are reused, and only while their Blob remains in the
+// current draft. A failed metadata save can retry without uploading the file again.
+const uploadedBlobs = new WeakMap<Blob, string>()
+export async function uploadMedia(
+  source: Blob | string,
+  onProgress?: (fraction: number) => void,
+): Promise<string> {
+  const blob = typeof source === 'string' ? await (await fetch(source)).blob() : source
   if (!blob.size || blob.size > MAX_FILE_SIZE)
     throw new Error('Please choose a photo or video up to 50 MB.')
+  const previous = uploadedBlobs.get(blob)
+  if (previous) {
+    onProgress?.(1)
+    return previous
+  }
+  onProgress?.(0)
   const upload = (await (
     await apiRequest('/api/media', {
       method: 'POST',
@@ -34,30 +45,50 @@ async function uploadMedia(url: string): Promise<string> {
   ).json()) as { id: string; chunkSize: number }
   if (!/^[0-9a-f-]{36}$/i.test(upload.id) || upload.chunkSize !== UPLOAD_CHUNK_SIZE)
     throw new Error('The upload could not be started. Please try again.')
-  for (let offset = 0, index = 0; offset < blob.size; offset += UPLOAD_CHUNK_SIZE, index++) {
-    const body = blob.slice(offset, offset + UPLOAD_CHUNK_SIZE)
-    // Retrying an identical chunk is safe, even if the first reply was lost.
-    for (let attempt = 0; ; attempt++) {
+  const total = Math.ceil(blob.size / UPLOAD_CHUNK_SIZE)
+  let next = 0
+  let sent = 0
+  let failed = false
+  const worker = async () => {
+    while (!failed && next < total) {
+      const index = next++
+      const body = blob.slice(index * UPLOAD_CHUNK_SIZE, (index + 1) * UPLOAD_CHUNK_SIZE)
       try {
-        await apiRequest(`/api/media/${upload.id}/chunks/${index}`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/octet-stream' },
-          body,
-        })
-        break
+        // Retrying an identical chunk is safe, even if the first reply was lost.
+        for (let attempt = 0; ; attempt++) {
+          try {
+            await apiRequest(`/api/media/${upload.id}/chunks/${index}`, {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/octet-stream' },
+              body,
+            })
+            break
+          } catch (error) {
+            if (
+              failed ||
+              attempt >= 1 ||
+              !(error instanceof ApiError) ||
+              ![0, 502, 503, 504].includes(error.status)
+            )
+              throw error
+          }
+        }
+        sent += body.size
+        if (!failed) onProgress?.(sent / blob.size)
       } catch (error) {
-        if (
-          attempt >= 1 ||
-          !(error instanceof ApiError) ||
-          ![0, 502, 503, 504].includes(error.status)
-        )
-          throw error
+        failed = true
+        throw error
       }
     }
   }
+  // Bound concurrency: fewer network/Neon round-trip waits, never 50 requests at once.
+  await Promise.all(Array.from({ length: Math.min(3, total) }, worker))
   const completed = (await (
     await apiRequest(`/api/media/${upload.id}/complete`, { method: 'POST' })
   ).json()) as { url: string }
+  if (!/^\/api\/media\/[0-9a-f-]{36}$/i.test(completed.url))
+    throw new Error('The uploaded file could not be confirmed. Please try again.')
+  uploadedBlobs.set(blob, completed.url)
   return completed.url
 }
 
@@ -84,20 +115,20 @@ function changedElsewhere(
 }
 
 export async function updateScrapbook(
-  transform: (current: ScrapbookData) => ScrapbookData,
+  transform: (current: ScrapbookData) => ScrapbookData | Promise<ScrapbookData>,
   options: { replace?: boolean } = {},
 ): Promise<ScrapbookData> {
   await initializeStorage()
   const uploads = new Map<string, string>()
   let state = await readCloudState()
   const original = state.data
-  const desired = transform(original)
+  const desired = await transform(original)
   for (let attempt = 0; attempt < 3; attempt++) {
     if (attempt && changedElsewhere(original, desired, state.data))
       throw new Error(
         'This same page was changed on another device. Your draft is still here — copy it before refreshing to review the newer version.',
       )
-    const next = validateBackup(attempt ? transform(state.data) : desired)
+    const next = validateBackup(attempt ? await transform(state.data) : desired)
     const memories: Memory[] = []
     for (const memory of next.memories) {
       let mediaUrl = memory.mediaUrl

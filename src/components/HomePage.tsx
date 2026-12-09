@@ -2,6 +2,7 @@ import {
   ArrowRight,
   BookHeart,
   Flower2,
+  Feather,
   Heart,
   ImagePlus,
   Shuffle,
@@ -23,6 +24,7 @@ interface Props {
   memories: Memory[]
   stories: DayStory[]
   onNavigate: (tab: Tab) => void
+  onWriteStory: () => void
   onOpenMemory: (memory: Memory) => void
 }
 
@@ -87,7 +89,13 @@ function CoverPhoto({
   )
 }
 
-export default function HomePage({ memories, stories, onNavigate, onOpenMemory }: Props) {
+export default function HomePage({
+  memories,
+  stories,
+  onNavigate,
+  onWriteStory,
+  onOpenMemory,
+}: Props) {
   const { celebrate, play } = useDelight()
   const today = useToday()
   const edition = monthlyEdition(today)
@@ -130,8 +138,17 @@ export default function HomePage({ memories, stories, onNavigate, onOpenMemory }
             <button
               type="button"
               data-sound="handled"
-              onClick={() => onNavigate('add')}
+              onClick={onWriteStory}
               className="btn-primary"
+            >
+              <Feather size={17} aria-hidden="true" />
+              Write a story
+            </button>
+            <button
+              type="button"
+              data-sound="handled"
+              onClick={() => onNavigate('add')}
+              className="btn-secondary"
             >
               <ImagePlus size={17} aria-hidden="true" />
               Add a memory
@@ -261,7 +278,7 @@ export default function HomePage({ memories, stories, onNavigate, onOpenMemory }
           <button
             type="button"
             data-sound="handled"
-            onClick={() => onNavigate('story')}
+            onClick={() => (todayStory ? onNavigate('story') : onWriteStory())}
             className="mt-4 flex min-h-10 items-center gap-2 text-xs font-bold text-rose"
           >
             {todayStory ? 'Read today’s story' : 'Write today’s little story'}

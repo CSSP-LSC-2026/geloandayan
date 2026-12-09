@@ -290,3 +290,43 @@ test('selecting the current blank day keeps its category-only draft protected', 
     page.getByRole('heading', { name: 'A little story, every day.', exact: true }),
   ).toBeVisible()
 })
+
+test('obvious Write a story actions open a text-only form and allow another story without replacing saved pages', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await unlock(page)
+  await page.getByRole('button', { name: 'Write a story', exact: true }).click()
+  await expect(page.getByLabel('Dear little diary…')).toBeVisible()
+  await expect(page.locator('input[type="file"]')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Write a story', exact: true })).toBeVisible()
+  await publish(page, 'Our first little chapter', 'date')
+  const day = await today(page)
+  const original = await reader(page).locator('.story-reader-content').textContent()
+  await reader(page).getByRole('button', { name: 'Write another story', exact: true }).click()
+  const chooser = page.getByRole('dialog', { name: 'Write a story', exact: true })
+  await expect(chooser).toContainText('Today already has a story')
+  await chooser.getByLabel('Date for your new story', { exact: true }).fill(day)
+  await expect(chooser.getByRole('alert')).toContainText('already a story')
+  await expect(chooser.getByRole('button', { name: 'Start writing', exact: true })).toBeDisabled()
+  await chooser.getByLabel('Date for your new story', { exact: true }).fill(dateOffset(day, -2))
+  await chooser.getByRole('button', { name: 'Start writing', exact: true }).click()
+  await expect(chooser).not.toBeVisible()
+  await expect(page.getByLabel('Dear little diary…')).toHaveValue('')
+  await expect(page.getByLabel(/Name this day/)).toHaveValue('')
+  await expect(page.getByLabel('Story date', { exact: true })).toHaveValue(dateOffset(day, -2))
+  await publish(page, 'Another little chapter', 'celebration')
+  const [row] = await backend.db.query<{ document: ScrapbookData }>(
+    'SELECT document FROM scrapbook_state WHERE id = 1',
+  )
+  expect(row.document.stories).toHaveLength(3)
+  expect(row.document.stories.find((story) => story.date === day)?.title).toBe(
+    'Our first little chapter',
+  )
+  await page.getByRole('button', { name: 'Gelo & Ayan scrapbook home', exact: true }).click()
+  await page.getByRole('button', { name: 'Write a story', exact: true }).click()
+  await expect(chooser).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false)
+  await chooser.getByRole('button', { name: 'Keep reading', exact: true }).click()
+  await expect(reader(page).locator('.story-reader-content')).toHaveText(original!)
+})

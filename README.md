@@ -18,6 +18,8 @@ A cute, easy-to-navigate scrapbook for photos, little films, and daily stories. 
 - Backups that include uploaded media, safe restore confirmations, unsaved-draft protection, and real save-error handling.
 - Accessible form labels, keyboard dialogs, reduced motion, and locally bundled fonts/assets.
 
+**To add a text-only story**, use **Write a story** on Home or at the top of Daily stories. After reading or saving a page, **Write another story** starts the next one. Each date keeps one story; if today is already written, choose another day without replacing your saved page. **Add a memory** is the separate photo/video form.
+
 ## A little extra happy
 
 The header has **Sound off/on** and **Animations on/off** controls; preferences stay on this device. Try **send a little love** on the cover, or favorite a photo for a tiny heart burst. Successful memory/story saves get a little sparkle celebration; rejected saves never do.

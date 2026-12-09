@@ -38,6 +38,7 @@ export default function App() {
   const { motionEnabled, play, celebrate } = useDelight()
   const reducedMotion = !motionEnabled
   const [tab, setTab] = useState<Tab>('home')
+  const [storyIntent, setStoryIntent] = useState<'read' | 'write'>('read')
   const [data, setData] = useState<ScrapbookData | null>(null)
   const [loadError, setLoadError] = useState('')
   const [locked, setLocked] = useState<'login' | 'change-password' | null>(null)
@@ -167,12 +168,13 @@ export default function App() {
     [],
   )
 
-  const go = (next: Tab, force = false) => {
+  const go = (next: Tab, force = false, storyAction: 'read' | 'write' = 'read') => {
     if (next === tab || (saving && !force)) return
     if (!force && dirty && !window.confirm('You have an unsaved page. Leave without saving it?'))
       return
     if (!force) play('page')
     setDirty(false)
+    setStoryIntent(storyAction)
     setTab(next)
     window.scrollTo({ top: 0, behavior: motionEnabled ? 'smooth' : 'auto' })
   }
@@ -375,6 +377,7 @@ export default function App() {
                   memories={data.memories}
                   stories={data.stories}
                   onNavigate={go}
+                  onWriteStory={() => go('story', false, 'write')}
                   onOpenMemory={(m) => openMemory(m.id)}
                 />
               )}
@@ -394,6 +397,7 @@ export default function App() {
               {tab === 'story' && (
                 <StoryPage
                   stories={data.stories}
+                  startWriting={storyIntent === 'write'}
                   onSave={saveStory}
                   onDelete={deleteStory}
                   onDirtyChange={setDirty}

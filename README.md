@@ -78,6 +78,8 @@ Both users who unlock the same deployed URL share its database; this is not a re
 
 Files are limited to **50 MiB each**. MP4/H.264 and WebM are recommended; HEIC/MOV playback depends on the browser. Linked media must use a direct public HTTPS file URL. Uploads count toward Neon database storage/compute/transfer and Cloudflare Functions quotas. This implementation is intended for a **personal scrapbook**, not a high-volume video archive.
 
+Selected files preview immediately without a base64 copy. By default, large static JPG/PNG/BMP photos are optimized in the browser (up to 2560 px, WebP quality 84%) only when this makes the upload smaller. Turn off **Optimize photo for faster upload** to keep the original. Small photos, animations, unsupported formats, and videos keep their original bytes. The device’s original file is never modified. Uploads use up to three binary chunks at a time with visible progress; retrying a failed page save reuses a completed upload while its draft is open. Private authenticated media and media-inclusive backups are unchanged. Existing uploaded photos are not recompressed.
+
 A shared metadata save supports up to 2 MiB of JSON and 10,000 combined pages; media bytes are separate. Removed pages are no longer shown, but completed media is retained in the database until an operator explicitly removes unreferenced files. See the deployment guide for privacy, retention, capacity, and backup details.
 
 A new Neon database starts with an **empty scrapbook**. Cover illustrations are decorative, not saved memories. If an older backup contains pages marked **Example**, those labels and the option to remove only those pages are preserved. Sample page records now live exclusively in test fixtures and are never inserted by the app.

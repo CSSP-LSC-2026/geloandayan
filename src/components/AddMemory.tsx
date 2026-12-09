@@ -1,6 +1,5 @@
 /* oxlint-disable jsx-a11y/media-has-caption -- Previewing user-selected media; a caption track cannot be fabricated. */
 import {
-  CalendarDays,
   ChevronDown,
   Film,
   Heart,
@@ -14,12 +13,13 @@ import {
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useDelight } from '../lib/delight'
+import { optimizePhoto, fileSize } from '../lib/photos'
 import { isDateString, MOODS, todayStr } from '../lib/prompts'
 import { isMediaUrl, MAX_FILE_SIZE, storageError } from '../lib/storage'
 import type { Author, Memory, MemoryType } from '../types'
 
 interface Props {
-  onSave: (memory: Memory) => Promise<void>
+  onSave: (memory: Memory, file?: Blob, onProgress?: (fraction: number) => void) => Promise<void>
   onCancel: () => void
   onDirtyChange: (dirty: boolean) => void
 }
@@ -48,6 +48,13 @@ export default function AddMemory({ onSave, onCancel, onDirtyChange }: Props) {
   const [type, setType] = useState<MemoryType>('photo')
   const [mediaUrl, setMediaUrl] = useState('')
   const [fileName, setFileName] = useState('')
+  const [selectedFile, setSelectedFile] = useState<Blob>()
+  const [optimizePhotos, setOptimizePhotos] = useState(true)
+  const [originalSize, setOriginalSize] = useState(0)
+  const [uploadProgress, setUploadProgress] = useState(0)
+  const originalFile = useRef<File | null>(null)
+  const selection = useRef(0)
+  const previewUrl = useRef('')
   const [linkInput, setLinkInput] = useState('')
   const [linkType, setLinkType] = useState<MemoryType>('photo')
   const [caption, setCaption] = useState('')
@@ -73,7 +80,6 @@ export default function AddMemory({ onSave, onCancel, onDirtyChange }: Props) {
   }
   const memoryId = useRef(`memory-${crypto.randomUUID()}`)
   const fileRef = useRef<HTMLInputElement>(null)
-  const readerRef = useRef<FileReader | null>(null)
   const dirty = Boolean(
     title ||
     mediaUrl ||
@@ -94,58 +100,67 @@ export default function AddMemory({ onSave, onCancel, onDirtyChange }: Props) {
   useEffect(
     () => () => {
       onDirtyChange(false)
-      readerRef.current?.abort()
+      selection.current++
+      if (previewUrl.current) URL.revokeObjectURL(previewUrl.current)
     },
     [onDirtyChange],
   )
 
-  const changeMedia = (url: string, mediaType: MemoryType, name = '') => {
+  const changeMedia = (url: string, mediaType: MemoryType, name = '', file?: File) => {
+    selection.current++
+    if (previewUrl.current) URL.revokeObjectURL(previewUrl.current)
+    previewUrl.current = file ? url : ''
+    originalFile.current = file ?? null
+    setSelectedFile(file)
+    setOriginalSize(file?.size ?? 0)
     setMediaUrl(url)
     setType(mediaType)
     setFileName(name)
     previewCued.current = false
+    setReading(false)
     setError('')
     setReady(false)
     setPreviewError(false)
   }
 
-  const handleFile = (file: File) => {
-    readerRef.current?.abort()
+  const handleFile = async (file: File, optimize = optimizePhotos) => {
     const extension = file.name.split('.').pop()?.toLowerCase() ?? ''
     const mime = file.type || MIME_TYPES[extension]
     if (!Object.values(MIME_TYPES).includes(mime)) {
-      setReading(false)
       setError(
         'Please choose a JPG, PNG, GIF, WebP, AVIF or HEIC photo, or an MP4, WebM or MOV video.',
       )
       return
     }
-    if (file.size > MAX_FILE_SIZE) {
-      setReading(false)
-      setError('That file is a little big. Please choose a photo or video under 50 MB.')
+    if (file.size > MAX_FILE_SIZE || !file.size) {
+      setError(
+        file.size
+          ? 'That file is a little big. Please choose a photo or video under 50 MB.'
+          : 'That file appears to be empty. Please choose another one.',
+      )
       return
     }
-    if (!file.size) {
-      setReading(false)
-      setError('That file appears to be empty. Please choose another one.')
-      return
-    }
-    const reader = new FileReader()
-    readerRef.current = reader
+    const original = file.type
+      ? file
+      : new File([file], file.name, { type: mime, lastModified: file.lastModified })
+    const mediaType = mime.startsWith('video/') ? 'video' : 'photo'
+    // Preview immediately; no multi-megabyte base64 string needs to be read,
+    // stored in React state, copied into JSON, or decoded back into binary.
+    changeMedia(URL.createObjectURL(original), mediaType, file.name, original)
+    const token = selection.current
+    if (!optimize || mediaType !== 'photo') return
     setReading(true)
-    setError('')
-    reader.onload = () => {
-      if (readerRef.current !== reader) return
-      changeMedia(String(reader.result), mime.startsWith('video/') ? 'video' : 'photo', file.name)
-      setReading(false)
+    const optimized = await optimizePhoto(original)
+    if (token !== selection.current) return
+    if (optimized !== original) {
+      URL.revokeObjectURL(previewUrl.current)
+      previewUrl.current = URL.createObjectURL(optimized)
+      setSelectedFile(optimized)
+      setMediaUrl(previewUrl.current)
+      setReady(false)
+      setPreviewError(false)
     }
-    reader.onerror = () => {
-      if (readerRef.current === reader) {
-        setError('We couldn’t open that file. Please try another.')
-        setReading(false)
-      }
-    }
-    reader.readAsDataURL(file.type ? file : new Blob([file], { type: mime }))
+    setReading(false)
   }
 
   const useLink = () => {
@@ -154,8 +169,6 @@ export default function AddMemory({ onSave, onCancel, onDirtyChange }: Props) {
       setError('Please use a direct, public https:// link to an image or video file.')
       return
     }
-    readerRef.current?.abort()
-    setReading(false)
     changeMedia(url, linkType)
   }
 
@@ -170,7 +183,7 @@ export default function AddMemory({ onSave, onCancel, onDirtyChange }: Props) {
       setError('Please choose a valid date for your memory.')
       return
     }
-    if (!mediaUrl || !isMediaUrl(mediaUrl, type)) {
+    if (!mediaUrl || (!selectedFile && !isMediaUrl(mediaUrl, type))) {
       setError('Add a photo or video to your page first.')
       return
     }
@@ -195,23 +208,28 @@ export default function AddMemory({ onSave, onCancel, onDirtyChange }: Props) {
       return
     }
     setSaving(true)
+    setUploadProgress(0)
     setError('')
     try {
-      await onSave({
-        id: memoryId.current,
-        title: title.trim(),
-        date,
-        type,
-        mediaUrl,
-        caption: caption.trim(),
-        story: story.trim(),
-        location: location.trim(),
-        mood,
-        tags: cleanTags,
-        favorite,
-        author,
-        createdAt: new Date().toISOString(),
-      })
+      await onSave(
+        {
+          id: memoryId.current,
+          title: title.trim(),
+          date,
+          type,
+          mediaUrl,
+          caption: caption.trim(),
+          story: story.trim(),
+          location: location.trim(),
+          mood,
+          tags: cleanTags,
+          favorite,
+          author,
+          createdAt: new Date().toISOString(),
+        },
+        selectedFile,
+        setUploadProgress,
+      )
     } catch (e) {
       setError(storageError(e))
     } finally {
@@ -247,7 +265,7 @@ export default function AddMemory({ onSave, onCancel, onDirtyChange }: Props) {
               tabIndex={-1}
               onChange={(e) => {
                 const file = e.target.files?.[0]
-                if (file) handleFile(file)
+                if (file) void handleFile(file)
                 e.target.value = ''
               }}
             />
@@ -260,12 +278,12 @@ export default function AddMemory({ onSave, onCancel, onDirtyChange }: Props) {
               onDrop={(e) => {
                 e.preventDefault()
                 setDragOver(false)
-                if (!saving && e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0])
+                if (!saving && e.dataTransfer.files[0]) void handleFile(e.dataTransfer.files[0])
               }}
               data-drag-over={dragOver}
               className={`upload-dropzone rounded-2xl border-2 border-dashed p-3 transition ${dragOver ? 'border-rose bg-[#fce8ed]' : 'border-[#e8c6bf] bg-[#fff9f4]'}`}
             >
-              {reading ? (
+              {reading && !mediaUrl ? (
                 <output className="flex min-h-48 flex-col items-center justify-center gap-3 text-ink-soft">
                   <LoaderCircle className="animate-spin text-rose" size={30} aria-hidden="true" />
                   <span className="text-sm font-semibold">Opening your little moment…</span>
@@ -348,6 +366,34 @@ export default function AddMemory({ onSave, onCancel, onDirtyChange }: Props) {
                 </button>
               )}
             </div>
+            {selectedFile && type === 'photo' && (
+              <div className="mt-3 rounded-xl border border-[#e5e5d9] bg-[#f4f6ed] p-3">
+                <label className="flex min-h-10 cursor-pointer items-center gap-2 text-xs font-bold">
+                  <input
+                    type="checkbox"
+                    checked={optimizePhotos}
+                    className="h-4 w-4 shrink-0 accent-[#c74464]"
+                    onChange={(event) => {
+                      setOptimizePhotos(event.target.checked)
+                      if (originalFile.current)
+                        void handleFile(originalFile.current, event.target.checked)
+                    }}
+                  />
+                  Optimize photo for faster upload
+                </label>
+                <output className="mt-1 block text-xs leading-5 text-ink-soft">
+                  {reading
+                    ? 'Preparing a smaller photo… You can keep filling in your memory.'
+                    : selectedFile.size < originalSize
+                      ? `${fileSize(originalSize)} → ${fileSize(selectedFile.size)} · smaller upload, faster viewing.`
+                      : `${fileSize(selectedFile.size)} · ${optimizePhotos ? 'Already compact, or kept in its original format.' : 'Original file quality selected.'}`}
+                </output>
+                <p className="mt-1 text-[11px] leading-5 text-ink-soft">
+                  Large static photos may be resized to 2560 px and compressed. Turn this off to
+                  upload the original. Your file on this device is never changed.
+                </p>
+              </div>
+            )}
             <details className="mt-2">
               <summary className="flex min-h-10 cursor-pointer list-none items-center gap-1.5 text-xs font-semibold text-ink-soft">
                 <Link2 size={14} aria-hidden="true" />
@@ -390,8 +436,8 @@ export default function AddMemory({ onSave, onCancel, onDirtyChange }: Props) {
               </div>
             </details>
           </div>
-          <div className="grid gap-4 sm:grid-cols-[1fr_170px]">
-            <div>
+          <div className="memory-name-date-grid grid min-w-0 gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,200px)]">
+            <div className="min-w-0">
               <label htmlFor="memory-title" className="field-label">
                 2. Name this moment <span className="text-rose">*</span>
               </label>
@@ -405,27 +451,20 @@ export default function AddMemory({ onSave, onCancel, onDirtyChange }: Props) {
                 className="field"
               />
             </div>
-            <div>
+            <div className="min-w-0">
               <label htmlFor="memory-date" className="field-label">
                 When was it? <span className="text-rose">*</span>
               </label>
-              <div className="relative">
-                <CalendarDays
-                  size={15}
-                  className="pointer-events-none absolute left-3 top-3.5 text-ink-soft"
-                  aria-hidden="true"
-                />
-                <input
-                  id="memory-date"
-                  type="date"
-                  value={date}
-                  onChange={(e) => setDate(e.target.value)}
-                  min="1900-01-01"
-                  max="9999-12-31"
-                  required
-                  className="field pl-9"
-                />
-              </div>
+              <input
+                id="memory-date"
+                type="date"
+                value={date}
+                onChange={(e) => setDate(e.target.value)}
+                min="1900-01-01"
+                max="9999-12-31"
+                required
+                className="field"
+              />
             </div>
           </div>
           <div>
@@ -551,12 +590,31 @@ export default function AddMemory({ onSave, onCancel, onDirtyChange }: Props) {
               ) : (
                 <Heart size={17} aria-hidden="true" />
               )}
-              {saving ? 'Keeping it safe…' : 'Add to our scrapbook'}
+              {saving
+                ? uploadProgress < 1 && selectedFile
+                  ? `Uploading… ${Math.round(uploadProgress * 100)}%`
+                  : 'Finishing save…'
+                : 'Add to our scrapbook'}
             </button>
             <button type="button" onClick={onCancel} className="btn-secondary">
               Cancel
             </button>
           </div>
+          {saving && selectedFile && (
+            <div className="space-y-2">
+              <progress
+                aria-label="Media upload progress"
+                value={uploadProgress}
+                max={1}
+                className="h-2 w-full accent-[#c74464]"
+              />
+              <p className="text-center text-xs text-ink-soft">
+                {uploadProgress < 1
+                  ? 'Uploading your file securely…'
+                  : 'File uploaded. Confirming your saved page…'}
+              </p>
+            </div>
+          )}
           <p className="text-center text-xs leading-relaxed text-ink-soft">
             Photos and videos are uploaded privately to Neon, for both of you.
           </p>
